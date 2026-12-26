@@ -1,0 +1,176 @@
+package com.rufusdroid.app.usb
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbEndpoint
+import android.hardware.usb.UsbInterface
+import android.hardware.usb.UsbManager
+import android.os.Build
+import java.io.IOException
+
+data class UsbDriveInfo(
+    val deviceId: Int,
+    val deviceName: String,
+    val vendorId: Int,
+    val productId: Int,
+    val manufacturerName: String?,
+    val productName: String?,
+    val hasPermission: Boolean,
+    val isBotSupported: Boolean,
+    val isUaspDetected: Boolean,
+    val device: UsbDevice
+) {
+    val displayTitle: String
+        get() {
+            val parts = listOfNotNull(
+                manufacturerName?.trim()?.takeIf { it.isNotEmpty() },
+                productName?.trim()?.takeIf { it.isNotEmpty() }
+            )
+            return if (parts.isNotEmpty()) parts.joinToString(" ") else "USB Mass Storage"
+        }
+
+    val vidPid: String
+        get() = "%04X:%04X".format(vendorId, productId)
+}
+
+class UsbDriveManager(private val context: Context) {
+
+    companion object {
+        const val ACTION_USB_PERMISSION = "com.rufusdroid.app.ACTION_USB_PERMISSION"
+        private const val SUBCLASS_SCSI_TRANSPARENT = 0x06
+        private const val PROTOCOL_BOT = 0x50
+        private const val PROTOCOL_UASP = 0x62
+    }
+
+    private val usbManager: UsbManager = context.getSystemService(UsbManager::class.java)
+
+    fun scanDrives(): List<UsbDriveInfo> {
+        val result = mutableListOf<UsbDriveInfo>()
+        for (device in usbManager.deviceList.values) {
+            var hasMassStorage = false
+            var hasBot = false
+            var hasUasp = false
+
+            for (i in 0 until device.interfaceCount) {
+                val intf = device.getInterface(i)
+                if (intf.interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE) {
+                    hasMassStorage = true
+                    if (intf.interfaceSubclass == SUBCLASS_SCSI_TRANSPARENT) {
+                        if (intf.interfaceProtocol == PROTOCOL_BOT && findEndpoints(intf) != null) {
+                            hasBot = true
+                        } else if (intf.interfaceProtocol == PROTOCOL_UASP) {
+                            hasUasp = true
+                        }
+                    }
+                }
+            }
+
+            if (hasMassStorage) {
+                result.add(
+                    UsbDriveInfo(
+                        deviceId = device.deviceId,
+                        deviceName = device.deviceName,
+                        vendorId = device.vendorId,
+                        productId = device.productId,
+                        manufacturerName = device.manufacturerName,
+                        productName = device.productName,
+                        hasPermission = usbManager.hasPermission(device),
+                        isBotSupported = hasBot,
+                        isUaspDetected = hasUasp,
+                        device = device
+                    )
+                )
+            }
+        }
+        return result.sortedBy { it.deviceId }
+    }
+
+    fun findDeviceById(deviceId: Int): UsbDevice? {
+        return usbManager.deviceList.values.firstOrNull { it.deviceId == deviceId }
+    }
+
+    fun hasPermission(device: UsbDevice): Boolean = usbManager.hasPermission(device)
+
+    fun requestPermission(device: UsbDevice) {
+        val intent = Intent(ACTION_USB_PERMISSION).apply {
+            // Explicit package is required on Android 14+ (API 34+) when using FLAG_MUTABLE.
+            setPackage(context.packageName)
+        }
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        val pendingIntent = PendingIntent.getBroadcast(context, device.deviceId, intent, flags)
+        usbManager.requestPermission(device, pendingIntent)
+    }
+
+    fun openBotDevice(device: UsbDevice, logger: (String) -> Unit): ScsiBotDevice {
+        if (!usbManager.hasPermission(device)) {
+            throw IOException("Izin USB belum diberikan untuk perangkat ini.")
+        }
+
+        val botInterface = findBotInterface(device)
+            ?: throw IOException("Interface Bulk-Only Transport (0x50) tidak ditemukan (kemungkinan UASP-only).")
+
+        val (bulkIn, bulkOut) = findEndpoints(botInterface)
+            ?: throw IOException("Endpoint Bulk IN/OUT tidak ditemukan pada interface BOT.")
+
+        val connection = usbManager.openDevice(device)
+            ?: throw IOException("Gagal membuka koneksi USB ke ${device.deviceName}.")
+
+        val claimed = connection.claimInterface(botInterface, true)
+        if (!claimed) {
+            connection.close()
+            throw IOException("Gagal mengklaim interface USB (driver kernel mungkin masih mengunci drive).")
+        }
+
+        val altSet = connection.setInterface(botInterface)
+        logger(
+            "USB: Interface id=${botInterface.id} alt=${botInterface.alternateSetting} " +
+                "diklaim (setInterface=$altSet, IN=0x%02X, OUT=0x%02X)".format(bulkIn.address, bulkOut.address)
+        )
+
+        val scsiDevice = ScsiBotDevice(connection, botInterface, bulkIn, bulkOut, logger)
+        try {
+            scsiDevice.initialize()
+            return scsiDevice
+        } catch (e: Exception) {
+            scsiDevice.close()
+            throw e
+        }
+    }
+
+    private fun findBotInterface(device: UsbDevice): UsbInterface? {
+        for (i in 0 until device.interfaceCount) {
+            val intf = device.getInterface(i)
+            if (intf.interfaceClass == UsbConstants.USB_CLASS_MASS_STORAGE &&
+                intf.interfaceSubclass == SUBCLASS_SCSI_TRANSPARENT &&
+                intf.interfaceProtocol == PROTOCOL_BOT &&
+                findEndpoints(intf) != null
+            ) {
+                return intf
+            }
+        }
+        return null
+    }
+
+    private fun findEndpoints(intf: UsbInterface): Pair<UsbEndpoint, UsbEndpoint>? {
+        var bulkIn: UsbEndpoint? = null
+        var bulkOut: UsbEndpoint? = null
+        for (i in 0 until intf.endpointCount) {
+            val ep = intf.getEndpoint(i)
+            if (ep.type == UsbConstants.USB_ENDPOINT_XFER_BULK) {
+                if (ep.direction == UsbConstants.USB_DIR_IN) {
+                    bulkIn = ep
+                } else if (ep.direction == UsbConstants.USB_DIR_OUT) {
+                    bulkOut = ep
+                }
+            }
+        }
+        return if (bulkIn != null && bulkOut != null) Pair(bulkIn, bulkOut) else null
+    }
+}

@@ -1,0 +1,71 @@
+package com.rufusdroid.app.service
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+enum class FlashStatus {
+    IDLE,
+    PREPARING,
+    WRITING,
+    SYNCING,
+    VERIFYING,
+    DONE,
+    CANCELLED,
+    ERROR
+}
+
+data class FlashUiState(
+    val status: FlashStatus = FlashStatus.IDLE,
+    val bytesProcessed: Long = 0L,
+    val totalBytes: Long = 0L,
+    val speedMBps: Double = 0.0,
+    val etaSeconds: Long = 0L,
+    val message: String = "Siap.",
+    val errorMessage: String? = null
+) {
+    val isActive: Boolean
+        get() = status == FlashStatus.PREPARING ||
+            status == FlashStatus.WRITING ||
+            status == FlashStatus.SYNCING ||
+            status == FlashStatus.VERIFYING
+
+    val progressFraction: Float
+        get() = if (totalBytes > 0L) (bytesProcessed.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+}
+
+object FlashStateHolder {
+    private const val MAX_LOG_LINES = 500
+    private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+
+    private val _state = MutableStateFlow(FlashUiState())
+    val state: StateFlow<FlashUiState> = _state.asStateFlow()
+
+    private val _logs = MutableStateFlow<List<String>>(emptyList())
+    val logs: StateFlow<List<String>> = _logs.asStateFlow()
+
+    fun updateState(transform: (FlashUiState) -> FlashUiState) {
+        _state.update(transform)
+    }
+
+    fun resetToIdle() {
+        _state.value = FlashUiState()
+    }
+
+    fun log(message: String) {
+        val timestamp = synchronized(timeFormat) { timeFormat.format(Date()) }
+        val line = "[$timestamp] $message"
+        _logs.update { current ->
+            val next = current + line
+            if (next.size > MAX_LOG_LINES) next.takeLast(MAX_LOG_LINES) else next
+        }
+    }
+
+    fun clearLogs() {
+        _logs.value = emptyList()
+    }
+}
