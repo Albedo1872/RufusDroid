@@ -8,6 +8,22 @@
 #define RUFUS_VIRTUAL_DEV_PATH "/dev/rufusdroid-ntfs"
 #define RUFUS_EXT4_DEV_PATH "/dev/rufusdroid-ext4"
 #define RUFUS_IO_CHUNK_BYTES (256 * 1024)
+#define RUFUS_WB_SLOTS 16
+
+typedef struct RufusWbSlot {
+    bool in_use;
+    int64_t start_lba;
+    int32_t count;      /* sectors buffered (1 .. RUFUS_IO_CHUNK_BYTES/block_size) */
+    uint64_t last_used; /* monotonic LRU counter */
+    uint8_t *data;      /* lazily allocated: RUFUS_IO_CHUNK_BYTES */
+} RufusWbSlot;
+
+typedef struct RufusRaCache {
+    bool valid;
+    int64_t start_lba;
+    int32_t count;
+    uint8_t *data;      /* lazily allocated: RUFUS_IO_CHUNK_BYTES */
+} RufusRaCache;
 
 typedef struct RufusBlockContext {
     JNIEnv *env;
@@ -29,9 +45,14 @@ typedef struct RufusBlockContext {
     uint64_t bytes_written;
     uint64_t est_total_write_bytes;
     int64_t last_progress_ns;
+    int64_t last_cancel_check_ns;
     const char *progress_label;
     bool suppress_io_progress;
     bool cancelled;
+
+    RufusWbSlot wb[RUFUS_WB_SLOTS];
+    uint64_t wb_seq;
+    RufusRaCache ra;
 } RufusBlockContext;
 
 int rufus_block_ctx_init(
@@ -58,6 +79,7 @@ bool rufus_block_is_cancelled(RufusBlockContext *ctx);
 int64_t rufus_block_pread(RufusBlockContext *ctx, void *buf, int64_t count, int64_t offset);
 int64_t rufus_block_pwrite(RufusBlockContext *ctx, const void *buf, int64_t count, int64_t offset);
 int rufus_block_zero(RufusBlockContext *ctx, int64_t offset, int64_t count);
+int rufus_block_flush(RufusBlockContext *ctx);
 int rufus_block_sync(RufusBlockContext *ctx);
 
 #endif /* RUFUS_BLOCK_IO_H */

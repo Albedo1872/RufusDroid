@@ -109,12 +109,25 @@ int rufus_block_ctx_init(
     if (est > max_est) est = max_est;
     ctx->est_total_write_bytes = est;
     ctx->progress_label = "Menulis struktur NTFS...";
-    ctx->last_progress_ns = monotonic_ns() - 200000000LL;
+    int64_t now_init = monotonic_ns();
+    ctx->last_progress_ns = now_init - 200000000LL;
+    ctx->last_cancel_check_ns = now_init - 100000000LL;
     return 0;
 }
 
 void rufus_block_ctx_destroy(RufusBlockContext *ctx) {
     if (!ctx) return;
+    if (!ctx->cancelled && ctx->env && ctx->callback && ctx->transfer_buf) {
+        (void)rufus_block_flush(ctx);
+    }
+    for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+        free(ctx->wb[i].data);
+        ctx->wb[i].data = NULL;
+        ctx->wb[i].in_use = false;
+    }
+    free(ctx->ra.data);
+    ctx->ra.data = NULL;
+    ctx->ra.valid = false;
     if (ctx->env && ctx->transfer_buf) {
         (*ctx->env)->DeleteLocalRef(ctx->env, ctx->transfer_buf);
         ctx->transfer_buf = NULL;
@@ -181,6 +194,11 @@ void rufus_block_progress(RufusBlockContext *ctx, float fraction, const char *ms
 
 bool rufus_block_is_cancelled(RufusBlockContext *ctx) {
     if (ctx->cancelled) return true;
+    int64_t now = monotonic_ns();
+    if (now - ctx->last_cancel_check_ns < 50000000LL) {
+        return false;
+    }
+    ctx->last_cancel_check_ns = now;
     jboolean c = (*ctx->env)->CallBooleanMethod(ctx->env, ctx->callback, ctx->mid_is_cancelled);
     if ((*ctx->env)->ExceptionCheck(ctx->env)) {
         (*ctx->env)->ExceptionClear(ctx->env);
@@ -233,10 +251,6 @@ static int jni_read_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t cou
 }
 
 static int jni_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, const uint8_t *src) {
-    if (rufus_block_is_cancelled(ctx)) {
-        errno = ECANCELED;
-        return -1;
-    }
     int32_t max_sectors = RUFUS_IO_CHUNK_BYTES / ctx->block_size;
     int64_t cur = rel_lba;
     int32_t rem = count;
@@ -284,6 +298,279 @@ static int jni_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t co
     return 0;
 }
 
+
+/* --- Write-back coalescing & read-ahead sector cache ---
+ * Invariant: all in_use wb[] slots cover strictly non-overlapping LBA ranges
+ * and each has 1 <= count <= (RUFUS_IO_CHUNK_BYTES / ctx->block_size).
+ */
+
+static int wb_flush_slot(RufusBlockContext *ctx, int idx) {
+    RufusWbSlot *s = &ctx->wb[idx];
+    if (!s->in_use) return 0;
+    int rc = jni_write_sectors(ctx, s->start_lba, s->count, s->data);
+    if (rc == 0) {
+        s->in_use = false;
+        s->count = 0;
+    }
+    return rc;
+}
+
+static void sort_slot_indices(RufusBlockContext *ctx, int *idxs, int n) {
+    for (int i = 1; i < n; i++) {
+        int key = idxs[i];
+        int64_t key_lba = ctx->wb[key].start_lba;
+        int j = i - 1;
+        while (j >= 0 && ctx->wb[idxs[j]].start_lba > key_lba) {
+            idxs[j + 1] = idxs[j];
+            j--;
+        }
+        idxs[j + 1] = key;
+    }
+}
+
+static int wb_flush_overlapping(RufusBlockContext *ctx, int64_t start_lba, int64_t end_lba) {
+    int idxs[RUFUS_WB_SLOTS];
+    int n = 0;
+    for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+        RufusWbSlot *s = &ctx->wb[i];
+        if (s->in_use && s->start_lba < end_lba && start_lba < s->start_lba + s->count) {
+            idxs[n++] = i;
+        }
+    }
+    if (n == 0) return 0;
+    if (n > 1) sort_slot_indices(ctx, idxs, n);
+    for (int i = 0; i < n; i++) {
+        if (wb_flush_slot(ctx, idxs[i]) != 0) return -1;
+    }
+    return 0;
+}
+
+int rufus_block_flush(RufusBlockContext *ctx) {
+    if (!ctx) { errno = EBADF; return -1; }
+    int idxs[RUFUS_WB_SLOTS];
+    int n = 0;
+    for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+        if (ctx->wb[i].in_use) idxs[n++] = i;
+    }
+    if (n == 0) return 0;
+    if (n > 1) sort_slot_indices(ctx, idxs, n);
+
+    int32_t max_sec = RUFUS_IO_CHUNK_BYTES / ctx->block_size;
+    int32_t bs = ctx->block_size;
+    for (int i = 0; i < n; i++) {
+        int cur_idx = idxs[i];
+        RufusWbSlot *cur = &ctx->wb[cur_idx];
+        if (!cur->in_use) continue;
+        /* Merge immediately adjacent dirty slots when they fit in one 256 KB write */
+        while (i + 1 < n) {
+            RufusWbSlot *nxt = &ctx->wb[idxs[i + 1]];
+            if (nxt->in_use &&
+                cur->start_lba + cur->count == nxt->start_lba &&
+                cur->count + nxt->count <= max_sec) {
+                memcpy(cur->data + (size_t)cur->count * (size_t)bs,
+                       nxt->data,
+                       (size_t)nxt->count * (size_t)bs);
+                cur->count += nxt->count;
+                nxt->in_use = false;
+                nxt->count = 0;
+                i++;
+            } else {
+                break;
+            }
+        }
+        if (wb_flush_slot(ctx, cur_idx) != 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int cached_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, const uint8_t *src) {
+    if (count <= 0) return 0;
+    if (rufus_block_is_cancelled(ctx)) {
+        errno = ECANCELED;
+        return -1;
+    }
+
+    int32_t bs = ctx->block_size;
+    int32_t max_sec = RUFUS_IO_CHUNK_BYTES / bs;
+
+    /* Invalidate read-ahead cache if the write overlaps it */
+    if (ctx->ra.valid &&
+        ctx->ra.start_lba < rel_lba + count &&
+        rel_lba < ctx->ra.start_lba + ctx->ra.count) {
+        ctx->ra.valid = false;
+    }
+
+    int64_t cur = rel_lba;
+    int32_t rem = count;
+    size_t src_off = 0;
+
+    while (rem > 0) {
+        int32_t piece = rem < max_sec ? rem : max_sec;
+        int64_t end = cur + piece;
+
+        /* Check overlaps with existing dirty slots */
+        int ov_count = 0;
+        int ov_idx = -1;
+        for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+            RufusWbSlot *s = &ctx->wb[i];
+            if (s->in_use && s->start_lba < end && cur < s->start_lba + s->count) {
+                ov_count++;
+                ov_idx = i;
+            }
+        }
+
+        if (ov_count == 1 &&
+            cur >= ctx->wb[ov_idx].start_lba &&
+            end <= ctx->wb[ov_idx].start_lba + ctx->wb[ov_idx].count) {
+            /* Fully contained overwrite inside a single dirty slot */
+            RufusWbSlot *s = &ctx->wb[ov_idx];
+            memcpy(s->data + (size_t)(cur - s->start_lba) * (size_t)bs,
+                   src + src_off,
+                   (size_t)piece * (size_t)bs);
+            s->last_used = ++ctx->wb_seq;
+        } else {
+            if (ov_count > 0) {
+                if (wb_flush_overlapping(ctx, cur, end) != 0) return -1;
+            }
+
+            /* Try contiguous append to an existing dirty slot */
+            int app_idx = -1;
+            for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+                RufusWbSlot *s = &ctx->wb[i];
+                if (s->in_use &&
+                    s->start_lba + s->count == cur &&
+                    s->count + piece <= max_sec) {
+                    app_idx = i;
+                    break;
+                }
+            }
+
+            if (app_idx >= 0) {
+                RufusWbSlot *s = &ctx->wb[app_idx];
+                memcpy(s->data + (size_t)s->count * (size_t)bs,
+                       src + src_off,
+                       (size_t)piece * (size_t)bs);
+                s->count += piece;
+                s->last_used = ++ctx->wb_seq;
+                if (s->count == max_sec) {
+                    if (wb_flush_slot(ctx, app_idx) != 0) return -1;
+                }
+            } else if (piece == max_sec) {
+                /* Already a full 256 KB aligned write with no overlap: bypass cache */
+                if (jni_write_sectors(ctx, cur, piece, src + src_off) != 0) return -1;
+            } else {
+                /* Pick a free slot, or evict LRU slot */
+                int slot_idx = -1;
+                int lru_idx = 0;
+                uint64_t lru_seq = UINT64_MAX;
+                for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+                    if (!ctx->wb[i].in_use) {
+                        slot_idx = i;
+                        break;
+                    }
+                    if (ctx->wb[i].last_used < lru_seq) {
+                        lru_seq = ctx->wb[i].last_used;
+                        lru_idx = i;
+                    }
+                }
+                if (slot_idx < 0) {
+                    if (wb_flush_slot(ctx, lru_idx) != 0) return -1;
+                    slot_idx = lru_idx;
+                }
+                RufusWbSlot *s = &ctx->wb[slot_idx];
+                if (!s->data) {
+                    s->data = (uint8_t *)malloc(RUFUS_IO_CHUNK_BYTES);
+                    if (!s->data) {
+                        if (jni_write_sectors(ctx, cur, piece, src + src_off) != 0) return -1;
+                        cur += piece;
+                        rem -= piece;
+                        src_off += (size_t)piece * (size_t)bs;
+                        continue;
+                    }
+                }
+                s->in_use = true;
+                s->start_lba = cur;
+                s->count = piece;
+                s->last_used = ++ctx->wb_seq;
+                memcpy(s->data, src + src_off, (size_t)piece * (size_t)bs);
+            }
+        }
+
+        cur += piece;
+        rem -= piece;
+        src_off += (size_t)piece * (size_t)bs;
+    }
+    return 0;
+}
+
+static int cached_read_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, uint8_t *dst) {
+    if (count <= 0) return 0;
+    if (rel_lba < 0 || rel_lba >= ctx->part_sector_count) {
+        errno = EINVAL;
+        return -1;
+    }
+
+    int32_t bs = ctx->block_size;
+    int32_t max_sec = RUFUS_IO_CHUNK_BYTES / bs;
+    int64_t r_end = rel_lba + count;
+
+    /* Fast path: completely satisfied by a single dirty write-back slot */
+    for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+        RufusWbSlot *s = &ctx->wb[i];
+        if (s->in_use && rel_lba >= s->start_lba && r_end <= s->start_lba + s->count) {
+            memcpy(dst,
+                   s->data + (size_t)(rel_lba - s->start_lba) * (size_t)bs,
+                   (size_t)count * (size_t)bs);
+            s->last_used = ++ctx->wb_seq;
+            return 0;
+        }
+    }
+
+    if (count >= max_sec / 2) {
+        if (jni_read_sectors(ctx, rel_lba, count, dst) != 0) return -1;
+    } else if (ctx->ra.valid &&
+               rel_lba >= ctx->ra.start_lba &&
+               r_end <= ctx->ra.start_lba + ctx->ra.count) {
+        memcpy(dst,
+               ctx->ra.data + (size_t)(rel_lba - ctx->ra.start_lba) * (size_t)bs,
+               (size_t)count * (size_t)bs);
+    } else {
+        if (!ctx->ra.data) {
+            ctx->ra.data = (uint8_t *)malloc(RUFUS_IO_CHUNK_BYTES);
+        }
+        if (!ctx->ra.data) {
+            if (jni_read_sectors(ctx, rel_lba, count, dst) != 0) return -1;
+        } else {
+            int64_t avail = ctx->part_sector_count - rel_lba;
+            int32_t want = (avail < (int64_t)max_sec) ? (int32_t)avail : max_sec;
+            if (want < count) want = count;
+            if (jni_read_sectors(ctx, rel_lba, want, ctx->ra.data) != 0) return -1;
+            ctx->ra.valid = true;
+            ctx->ra.start_lba = rel_lba;
+            ctx->ra.count = want;
+            memcpy(dst, ctx->ra.data, (size_t)count * (size_t)bs);
+        }
+    }
+
+    /* Overlay any dirty write-back slots overlapping [rel_lba, r_end) */
+    for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
+        RufusWbSlot *s = &ctx->wb[i];
+        if (!s->in_use) continue;
+        int64_t s_end = s->start_lba + s->count;
+        int64_t ov_start = rel_lba > s->start_lba ? rel_lba : s->start_lba;
+        int64_t ov_end = r_end < s_end ? r_end : s_end;
+        if (ov_start < ov_end) {
+            size_t n = (size_t)(ov_end - ov_start) * (size_t)bs;
+            memcpy(dst + (size_t)(ov_start - rel_lba) * (size_t)bs,
+                   s->data + (size_t)(ov_start - s->start_lba) * (size_t)bs,
+                   n);
+        }
+    }
+    return 0;
+}
+
 /* --- Hooks for embedded mkntfs / utils --- */
 
 static void fill_virtual_stat(RufusBlockContext *ctx, struct stat *buf) {
@@ -322,7 +609,7 @@ int64_t rufus_block_pread(RufusBlockContext *ctx, void *buf, int64_t count, int6
     uint8_t *out = (uint8_t *)buf;
 
     if ((offset % bs) == 0 && (to_read % bs) == 0) {
-        if (jni_read_sectors(ctx, offset / bs, (int32_t)(to_read / bs), out) != 0) {
+        if (cached_read_sectors(ctx, offset / bs, (int32_t)(to_read / bs), out) != 0) {
             return -1;
         }
         return to_read;
@@ -337,7 +624,7 @@ int64_t rufus_block_pread(RufusBlockContext *ctx, void *buf, int64_t count, int6
 
     int32_t head_in_sec = (int32_t)(cur_off % bs);
     if (head_in_sec != 0) {
-        if (jni_read_sectors(ctx, cur_off / bs, 1, sec) != 0) {
+        if (cached_read_sectors(ctx, cur_off / bs, 1, sec) != 0) {
             free(sec);
             return -1;
         }
@@ -351,7 +638,7 @@ int64_t rufus_block_pread(RufusBlockContext *ctx, void *buf, int64_t count, int6
 
     if (rem >= bs) {
         int32_t full_sectors = (int32_t)(rem / bs);
-        if (jni_read_sectors(ctx, cur_off / bs, full_sectors, out + dst_off) != 0) {
+        if (cached_read_sectors(ctx, cur_off / bs, full_sectors, out + dst_off) != 0) {
             free(sec);
             return -1;
         }
@@ -362,7 +649,7 @@ int64_t rufus_block_pread(RufusBlockContext *ctx, void *buf, int64_t count, int6
     }
 
     if (rem > 0) {
-        if (jni_read_sectors(ctx, cur_off / bs, 1, sec) != 0) {
+        if (cached_read_sectors(ctx, cur_off / bs, 1, sec) != 0) {
             free(sec);
             return -1;
         }
@@ -385,7 +672,7 @@ int64_t rufus_block_pwrite(RufusBlockContext *ctx, const void *buf, int64_t coun
     const uint8_t *in = (const uint8_t *)buf;
 
     if ((offset % bs) == 0 && (to_write % bs) == 0) {
-        if (jni_write_sectors(ctx, offset / bs, (int32_t)(to_write / bs), in) != 0) {
+        if (cached_write_sectors(ctx, offset / bs, (int32_t)(to_write / bs), in) != 0) {
             return -1;
         }
         return to_write;
@@ -401,14 +688,14 @@ int64_t rufus_block_pwrite(RufusBlockContext *ctx, const void *buf, int64_t coun
     int32_t head_in_sec = (int32_t)(cur_off % bs);
     if (head_in_sec != 0) {
         int64_t lba = cur_off / bs;
-        if (jni_read_sectors(ctx, lba, 1, sec) != 0) {
+        if (cached_read_sectors(ctx, lba, 1, sec) != 0) {
             free(sec);
             return -1;
         }
         int32_t take = bs - head_in_sec;
         if ((int64_t)take > rem) take = (int32_t)rem;
         memcpy(sec + head_in_sec, in + src_off, (size_t)take);
-        if (jni_write_sectors(ctx, lba, 1, sec) != 0) {
+        if (cached_write_sectors(ctx, lba, 1, sec) != 0) {
             free(sec);
             return -1;
         }
@@ -419,7 +706,7 @@ int64_t rufus_block_pwrite(RufusBlockContext *ctx, const void *buf, int64_t coun
 
     if (rem >= bs) {
         int32_t full_sectors = (int32_t)(rem / bs);
-        if (jni_write_sectors(ctx, cur_off / bs, full_sectors, in + src_off) != 0) {
+        if (cached_write_sectors(ctx, cur_off / bs, full_sectors, in + src_off) != 0) {
             free(sec);
             return -1;
         }
@@ -431,12 +718,12 @@ int64_t rufus_block_pwrite(RufusBlockContext *ctx, const void *buf, int64_t coun
 
     if (rem > 0) {
         int64_t lba = cur_off / bs;
-        if (jni_read_sectors(ctx, lba, 1, sec) != 0) {
+        if (cached_read_sectors(ctx, lba, 1, sec) != 0) {
             free(sec);
             return -1;
         }
         memcpy(sec, in + src_off, (size_t)rem);
-        if (jni_write_sectors(ctx, lba, 1, sec) != 0) {
+        if (cached_write_sectors(ctx, lba, 1, sec) != 0) {
             free(sec);
             return -1;
         }
@@ -479,6 +766,7 @@ int rufus_block_zero(RufusBlockContext *ctx, int64_t offset, int64_t count) {
 
 int rufus_block_sync(RufusBlockContext *ctx) {
     if (!ctx) { errno = EBADF; return -1; }
+    if (rufus_block_flush(ctx) != 0) return -1;
     jint rc = (*ctx->env)->CallIntMethod(ctx->env, ctx->callback, ctx->mid_sync_cache);
     if ((*ctx->env)->ExceptionCheck(ctx->env) || rc != 0) {
         if ((*ctx->env)->ExceptionCheck(ctx->env)) (*ctx->env)->ExceptionClear(ctx->env);
@@ -516,9 +804,11 @@ static int rufus_io_close(struct ntfs_device *dev) {
         errno = EBADF;
         return -1;
     }
+    RufusBlockContext *ctx = (RufusBlockContext *)dev->d_private;
+    int frc = (ctx && !ctx->cancelled) ? rufus_block_flush(ctx) : 0;
     dev->d_private = NULL;
     NDevClearOpen(dev);
-    return 0;
+    return frc;
 }
 
 static s64 rufus_io_seek(struct ntfs_device *dev, s64 offset, int whence) {

@@ -374,6 +374,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val quietFsUsbLogger: (String) -> Unit = { msg ->
+        if ("ERR" in msg || "Gagal" in msg || "Peringatan" in msg || "STALL" in msg || "turun ke mode" in msg) {
+            FlashStateHolder.log(msg)
+        }
+    }
+
     private fun runFsScan(drive: UsbDriveInfo) {
         if (FlashStateHolder.state.value.isActive) return
         fsJob?.cancel()
@@ -387,7 +393,7 @@ class MainActivity : ComponentActivity() {
             probeMutex.withLock {
                 if (FlashStateHolder.state.value.isActive) return@withLock
                 try {
-                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
                         val parts = PartitionScanner.scan(scsi)
                         val chosen = prevPart?.let { pp -> parts.firstOrNull { it.startLba == pp.startLba && it.isSupported } }
                             ?: parts.filter { it.isSupported }.maxByOrNull { it.sectorCount }
@@ -433,7 +439,7 @@ class MainActivity : ComponentActivity() {
             probeMutex.withLock {
                 if (FlashStateHolder.state.value.isActive) return@withLock
                 try {
-                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
                         val listing = UsbFileManager.listDirectory(scsi, part, path, FlashStateHolder::log)
                         fsState = fsState.copy(
                             isLoading = false,
@@ -466,7 +472,7 @@ class MainActivity : ComponentActivity() {
             probeMutex.withLock {
                 if (FlashStateHolder.state.value.isActive) return@withLock
                 try {
-                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
                         UsbFileManager.createDirectory(scsi, part, fullPath, FlashStateHolder::log)
                         FlashStateHolder.log("FS: Folder dibuat: $fullPath")
                         val listing = UsbFileManager.listDirectory(scsi, part, dirPath, FlashStateHolder::log)
@@ -498,7 +504,7 @@ class MainActivity : ComponentActivity() {
             probeMutex.withLock {
                 if (FlashStateHolder.state.value.isActive) return@withLock
                 try {
-                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
                         UsbFileManager.deletePath(scsi, part, fullPath, FlashStateHolder::log)
                         FlashStateHolder.log("FS: Dihapus: $fullPath")
                         val listing = UsbFileManager.listDirectory(scsi, part, dirPath, FlashStateHolder::log)

@@ -38,6 +38,7 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,6 +75,8 @@ data class FileManagerUiState(
 fun FileManagerTab(
     hasReadyDrive: Boolean,
     isServiceBusy: Boolean,
+    highSpeed: Boolean,
+    onHighSpeedChange: (Boolean) -> Unit,
     state: FileManagerUiState,
     onScanAndRefresh: () -> Unit,
     onSelectPartition: (UsbPartitionInfo) -> Unit,
@@ -223,6 +226,27 @@ fun FileManagerTab(
                         ) {
                             Text("Folder Baru", maxLines = 1, fontSize = 13.sp)
                         }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Mode kecepatan-tinggi (256 KB)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Otomatis turun ke mode standar jika controller menolak.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = highSpeed,
+                            onCheckedChange = onHighSpeedChange,
+                            enabled = !busy
+                        )
                     }
 
                     // Path / Breadcrumb Bar

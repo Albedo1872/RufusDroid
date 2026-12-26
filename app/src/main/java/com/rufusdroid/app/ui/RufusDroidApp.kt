@@ -264,7 +264,7 @@ fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "v0.7.0 · Non-Root USB Utility",
+                            "v0.7.1 · Non-Root USB Utility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -395,6 +395,8 @@ fun RufusDroidScreen(
                 3 -> FileManagerTab(
                     hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
                     isServiceBusy = flashState.isActive,
+                    highSpeed = highSpeed,
+                    onHighSpeedChange = { highSpeed = it },
                     state = fsState,
                     onScanAndRefresh = { selectedDrive?.let { onFsScanAndRefresh(it) } },
                     onSelectPartition = { part -> selectedDrive?.let { onFsSelectPartition(it, part) } },
@@ -423,7 +425,7 @@ fun RufusDroidScreen(
             }
 
             // Progress Card
-            ProgressCard(flashState = flashState)
+            ProgressCard(flashState = flashState, onCancel = onCancelOperation)
 
             // Live Log Viewer
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -883,7 +885,7 @@ private fun UsbDeviceCard(
 }
 
 @Composable
-private fun ProgressCard(flashState: FlashUiState) {
+private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -896,7 +898,22 @@ private fun ProgressCard(flashState: FlashUiState) {
                     else -> Icons.Default.Info
                 }
                 Icon(icon, contentDescription = null)
-                Text(flashState.message, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    flashState.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (flashState.isActive) {
+                    TextButton(
+                        onClick = onCancel,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text("Batalkan", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
 
             if (flashState.status == FlashStatus.PREPARING || flashState.status == FlashStatus.SYNCING) {

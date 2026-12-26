@@ -390,7 +390,7 @@ int rufus_ext4_import(RufusBlockContext *ctx, const char *dest_path,
     free(buf);
     errcode_t cerr = ext2fs_file_close(e2f);
     if (rc == 0 && cerr) { e4_log_err(ctx, "ext2fs_file_close", cerr); rc = -9; }
-    int crc = e4_close(ctx, &fs, true);
+    int crc = e4_close(ctx, &fs, rc == 0);
     return rc != 0 ? rc : crc;
 }
 
