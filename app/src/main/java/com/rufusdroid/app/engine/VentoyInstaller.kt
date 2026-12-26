@@ -241,14 +241,15 @@ object VentoyInstaller {
     ) {
         val assetName = if (scheme == PartitionScheme.GPT) "core_gpt.img.gz" else "core_mbr.img.gz"
         val startLba = if (scheme == PartitionScheme.GPT) meta.coreGptStartLba else meta.coreMbrStartLba
+        val sectorCount = if (scheme == PartitionScheme.GPT) meta.coreGptSectors else meta.coreMbrSectors
         val maxSectors = PART1_START_LBA - startLba
-        require(meta.coreSectors <= maxSectors) {
-            "core.img (${meta.coreSectors} sektor) tidak muat di celah sebelum LBA $PART1_START_LBA."
+        require(sectorCount <= maxSectors) {
+            "core.img ($sectorCount sektor) tidak muat di celah sebelum LBA $PART1_START_LBA (maks $maxSectors)."
         }
         GZIPInputStream(BufferedInputStream(assets.open(assetName))).use { gz ->
-            streamToSectors(gz, device, startLba, meta.coreSectors.toLong()) {}
+            streamToSectors(gz, device, startLba, sectorCount.toLong()) {}
         }
-        logger("VENTOY: $assetName ditulis di LBA $startLba (${meta.coreSectors} sektor)")
+        logger("VENTOY: $assetName ditulis di LBA $startLba ($sectorCount sektor)")
     }
 
     private suspend fun writeVtoyEfi(

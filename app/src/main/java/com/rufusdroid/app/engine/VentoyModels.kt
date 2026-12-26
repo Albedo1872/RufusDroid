@@ -9,7 +9,8 @@ import java.util.Properties
 data class VentoyAssetMeta(
     val version: String,
     val part2Sectors: Long,
-    val coreSectors: Int,
+    val coreMbrSectors: Int,
+    val coreGptSectors: Int,
     val coreMbrStartLba: Long,
     val coreGptStartLba: Long,
     val mbrGuidOffset: Int,
@@ -50,7 +51,8 @@ data class VentoyAssetMeta(
             return VentoyAssetMeta(
                 version = str("version", "unknown"),
                 part2Sectors = long("part2_sectors", 65536L),
-                coreSectors = int("core_sectors", 2047),
+                coreMbrSectors = int("core_mbr_sectors", int("core_sectors", 2047)),
+                coreGptSectors = int("core_gpt_sectors", minOf(int("core_sectors", 2014), 2014)),
                 coreMbrStartLba = long("core_mbr_start_lba", 1L),
                 coreGptStartLba = long("core_gpt_start_lba", 34L),
                 mbrGuidOffset = int("mbr_guid_offset", 0),

@@ -211,23 +211,30 @@ def main():
     p2n_count = struct.unpack_from("<I", mbr_nosb, 474)[0]
     assert p2_count == p2n_count == 65536, f"Unexpected VTOYEFI sector count: {p2_count} / {p2n_count}"
 
-    # 2. core.img for MBR and GPT
-    core_sectors = (len(raw_core) + 511) // 512
-    core_mbr = mbr_sb[512 : 512 + core_sectors * 512]
+    # 2. core.img for MBR (LBA 1..2047) and GPT (LBA 34..2047)
+    mbr_p1_start = struct.unpack_from("<I", boot_mbr, 454)[0]
+    gpt_p1_start = struct.unpack_from("<Q", gpt_sb, 1024 + 32)[0]
+    assert mbr_p1_start == 2048, f"Unexpected MBR Partition 1 start: {mbr_p1_start}"
+    assert gpt_p1_start == 2048, f"Unexpected GPT Partition 1 start: {gpt_p1_start}"
+
+    core_mbr_start_lba = 1
+    core_mbr_sectors = mbr_p1_start - core_mbr_start_lba
+    core_mbr = mbr_sb[core_mbr_start_lba * 512 : mbr_p1_start * 512]
     if core_mbr[:16] != raw_core[:16]:
         print("WARNING: core_mbr[0:16] differs from raw core.img; using mbr_sb slice anyway.", flush=True)
 
-    core_gpt_start_lba = None
-    for lba in range(34, 2048 - core_sectors + 1):
-        if gpt_sb[lba * 512 : lba * 512 + 16] == raw_core[:16]:
-            core_gpt_start_lba = lba
-            break
-    if core_gpt_start_lba is None:
-        if any(gpt_sb[34 * 512 : 35 * 512]):
-            core_gpt_start_lba = 34
-        else:
+    core_gpt_start_lba = 34
+    if not any(gpt_sb[34 * 512 : 35 * 512]):
+        found = next((lba for lba in range(34, gpt_p1_start) if any(gpt_sb[lba * 512 : (lba + 1) * 512])), None)
+        if found is None:
             raise RuntimeError("Could not locate core.img inside GPT reference image!")
-    core_gpt = gpt_sb[core_gpt_start_lba * 512 : (core_gpt_start_lba + core_sectors) * 512]
+        core_gpt_start_lba = found
+    core_gpt_sectors = gpt_p1_start - core_gpt_start_lba
+    core_gpt = gpt_sb[core_gpt_start_lba * 512 : gpt_p1_start * 512]
+
+    last_nz_mbr = max((s for s in range(core_mbr_sectors) if any(core_mbr[s * 512 : (s + 1) * 512])), default=-1) + 1
+    last_nz_gpt = max((s for s in range(core_gpt_sectors) if any(core_gpt[s * 512 : (s + 1) * 512])), default=-1) + 1
+    print(f"core_mbr: {core_mbr_sectors} sectors (last non-zero={last_nz_mbr}), core_gpt: {core_gpt_sectors} sectors (last non-zero={last_nz_gpt})", flush=True)
 
     # 3. GPT partition metadata
     gpt_pmbr_boot = boot_gpt[446]
@@ -291,8 +298,9 @@ def main():
     meta_lines = [
         f"version={version}",
         f"part2_sectors={p2_count}",
-        f"core_sectors={core_sectors}",
-        "core_mbr_start_lba=1",
+        f"core_mbr_sectors={core_mbr_sectors}",
+        f"core_gpt_sectors={core_gpt_sectors}",
+        f"core_mbr_start_lba={core_mbr_start_lba}",
         f"core_gpt_start_lba={core_gpt_start_lba}",
         f"mbr_guid_offset={mbr_guid_off}",
         f"mbr_guid_len={mbr_guid_len}",

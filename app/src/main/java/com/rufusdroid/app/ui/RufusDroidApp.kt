@@ -562,7 +562,6 @@ fun RufusDroidScreen(
 private fun UsbDeviceCard(
     drives: List<UsbDriveInfo>,
     selectedDeviceId: Int?,
-    ventoyPackageMeta: VentoyAssetMeta?,
     probeStates: Map<Int, UsbProbeState>,
     isBusy: Boolean,
     onSelectDevice: (Int) -> Unit,
