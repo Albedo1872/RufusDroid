@@ -21,3 +21,4 @@ app/src/main/assets/ventoy/
 app/src/main/cpp/prebuilt/
 app/src/main/cpp/prebuilt_e2fs/
 app/src/main/assets/uefi/
+app/src/main/cpp/prebuilt_fatfs/

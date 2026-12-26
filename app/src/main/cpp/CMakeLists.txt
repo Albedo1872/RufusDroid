@@ -34,6 +34,17 @@ set_target_properties(ext2fs_static PROPERTIES IMPORTED_LOCATION "${EXT2FS_LIB}"
 add_library(com_err_static STATIC IMPORTED)
 set_target_properties(com_err_static PROPERTIES IMPORTED_LOCATION "${COMERR_LIB}")
 
+set(FATFS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt_fatfs")
+if(NOT EXISTS "${FATFS_DIR}/ff.c" OR NOT EXISTS "${FATFS_DIR}/ffunicode.c")
+    message(FATAL_ERROR
+        "Missing FatFs sources in ${FATFS_DIR}. Run: python3 scripts/fetch_fatfs.py")
+endif()
+
+set(FATFS_SOURCES
+    "${FATFS_DIR}/ff.c"
+    "${FATFS_DIR}/ffunicode.c"
+)
+
 set(MKNTFS_SOURCES
     "${PREBUILT_PATCHED_DIR}/mkntfs.c"
     "${PREBUILT_PATCHED_DIR}/attrdef.c"
@@ -48,6 +59,11 @@ add_library(rufusdroid_native SHARED
     ext4_jni.c
     iso_reader.c
     winiso_jni.c
+    fs_fat.c
+    fs_ntfs.c
+    fs_ext4.c
+    fs_jni.c
+    ${FATFS_SOURCES}
     ${MKNTFS_SOURCES}
 )
 
@@ -57,6 +73,7 @@ target_include_directories(rufusdroid_native PRIVATE
     "${PREBUILT_SRC_DIR}/include/ntfs-3g"
     "${PREBUILT_PATCHED_DIR}"
     "${E2FS_ABI_DIR}/include"
+    "${FATFS_DIR}"
 )
 
 target_compile_definitions(rufusdroid_native PRIVATE
@@ -71,12 +88,17 @@ set_source_files_properties(
     ext4_jni.c
     iso_reader.c
     winiso_jni.c
+    fs_fat.c
+    fs_ntfs.c
+    fs_ext4.c
+    fs_jni.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wno-unused-parameter"
 )
 
 # Upstream ntfsprogs sources contain legacy patterns; silence benign warnings
 set_source_files_properties(
     ${MKNTFS_SOURCES}
+    ${FATFS_SOURCES}
     PROPERTIES COMPILE_OPTIONS "-w;-Wno-error=incompatible-function-pointer-types;-Wno-error=implicit-function-declaration;-Wno-error=int-conversion"
 )
 

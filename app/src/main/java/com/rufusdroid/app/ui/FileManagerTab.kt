@@ -1,0 +1,444 @@
+package com.rufusdroid.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rufusdroid.app.engine.Formatters
+import com.rufusdroid.app.engine.NativeBridge
+import com.rufusdroid.app.engine.UsbFsEntry
+import com.rufusdroid.app.engine.UsbPartitionInfo
+
+data class FileManagerUiState(
+    val isLoading: Boolean = false,
+    val partitions: List<UsbPartitionInfo> = emptyList(),
+    val selectedPartition: UsbPartitionInfo? = null,
+    val currentPath: String = "/",
+    val entries: List<UsbFsEntry> = emptyList(),
+    val totalBytes: Long = 0L,
+    val freeBytes: Long = 0L,
+    val volumeLabel: String = "",
+    val error: String? = null
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FileManagerTab(
+    hasReadyDrive: Boolean,
+    isServiceBusy: Boolean,
+    state: FileManagerUiState,
+    onScanAndRefresh: () -> Unit,
+    onSelectPartition: (UsbPartitionInfo) -> Unit,
+    onNavigate: (String) -> Unit,
+    onNavigateUp: () -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onDeleteEntry: (UsbFsEntry) -> Unit,
+    onImportFile: () -> Unit,
+    onExportEntry: (UsbFsEntry) -> Unit
+) {
+    val busy = isServiceBusy || state.isLoading
+    var partExpanded by remember { mutableStateOf(false) }
+    var showMkdirDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<UsbFsEntry?>(null) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Header & Partition Selector Card
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("File Manager USB (Non-Root)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Akses langsung FAT32, exFAT, NTFS & ext4 tanpa vold sistem.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onScanAndRefresh, enabled = hasReadyDrive && !busy) {
+                        if (state.isLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang")
+                        }
+                    }
+                }
+
+                if (!NativeBridge.isLoaded) {
+                    Text(
+                        "Engine native tidak tersedia — File Manager dinonaktifkan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else if (!hasReadyDrive) {
+                    Text(
+                        "Colok drive USB OTG dan berikan izin akses terlebih dahulu.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (state.partitions.isEmpty() && !state.isLoading) {
+                    Text(
+                        state.error ?: "Belum ada partisi dimuat. Tekan tombol di bawah untuk memindai drive.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onScanAndRefresh,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Pindai Partisi USB")
+                    }
+                } else if (state.partitions.isNotEmpty()) {
+                    val sel = state.selectedPartition
+                    ExposedDropdownMenuBox(
+                        expanded = partExpanded,
+                        onExpandedChange = { if (!busy) partExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = sel?.let { "${it.displayTitle} — ${Formatters.formatBytes(it.sizeBytes)}" } ?: "Pilih partisi",
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = !busy,
+                            label = { Text("Partisi Aktif") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = partExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth(),
+                            singleLine = true
+                        )
+                        ExposedDropdownMenu(
+                            expanded = partExpanded,
+                            onDismissRequest = { partExpanded = false }
+                        ) {
+                            state.partitions.forEach { p ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("${p.displayTitle} (${Formatters.formatBytes(p.sizeBytes)}, ${p.scheme})")
+                                    },
+                                    enabled = p.isSupported,
+                                    onClick = {
+                                        partExpanded = false
+                                        onSelectPartition(p)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.totalBytes > 0L) {
+                        val used = (state.totalBytes - state.freeBytes).coerceAtLeast(0L)
+                        val frac = (used.toDouble() / state.totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                            val lblPart = state.volumeLabel.takeIf { it.isNotBlank() }?.let { "Label: $it · " } ?: ""
+                            Text(
+                                "${lblPart}Terpakai ${Formatters.formatBytes(used)} / ${Formatters.formatBytes(state.totalBytes)} (Bebas ${Formatters.formatBytes(state.freeBytes)})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Action Bar & Directory Listing Card
+        if (hasReadyDrive && NativeBridge.isLoaded && state.selectedPartition?.isSupported == true) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onImportFile,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Salin HP → USB", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                newFolderName = ""
+                                showMkdirDialog = true
+                            },
+                            enabled = !busy,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text("Folder Baru", maxLines = 1, fontSize = 13.sp)
+                        }
+                    }
+
+                    // Path / Breadcrumb Bar
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = { onNavigate("/") },
+                            enabled = !busy && state.currentPath != "/",
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.Home, contentDescription = "Root", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = onNavigateUp,
+                            enabled = !busy && state.currentPath != "/",
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Naik", modifier = Modifier.size(20.dp))
+                        }
+                        Text(
+                            text = state.currentPath,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (state.error != null) {
+                        Text(
+                            state.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    if (state.isLoading && state.entries.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                        }
+                    } else if (state.entries.isEmpty()) {
+                        Text(
+                            "Folder ini kosong.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+                    } else {
+                        Column {
+                            state.entries.forEachIndexed { idx, entry ->
+                                FsEntryRow(
+                                    entry = entry,
+                                    enabled = !busy,
+                                    onOpen = {
+                                        if (entry.isDirectory) {
+                                            val next = if (state.currentPath == "/") "/${entry.name}" else "${state.currentPath}/${entry.name}"
+                                            onNavigate(next)
+                                        }
+                                    },
+                                    onExport = { onExportEntry(entry) },
+                                    onDelete = { pendingDelete = entry }
+                                )
+                                if (idx < state.entries.lastIndex) {
+                                    HorizontalDivider(thickness = 0.5.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showMkdirDialog) {
+        AlertDialog(
+            onDismissRequest = { showMkdirDialog = false },
+            title = { Text("Buat Folder Baru") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it.replace("/", "").replace("\\", "").take(128) },
+                    label = { Text("Nama folder") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val name = newFolderName.trim()
+                        if (name.isNotEmpty()) onCreateFolder(name)
+                        showMkdirDialog = false
+                    },
+                    enabled = newFolderName.trim().isNotEmpty()
+                ) { Text("Buat") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMkdirDialog = false }) { Text("Batal") }
+            }
+        )
+    }
+
+    pendingDelete?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(if (entry.isDirectory) "Hapus Folder?" else "Hapus File?") },
+            text = {
+                Text(
+                    if (entry.isDirectory) {
+                        "Folder '${entry.name}' beserta seluruh isinya akan dihapus permanen dari USB."
+                    } else {
+                        "File '${entry.name}' (${Formatters.formatBytes(entry.sizeBytes)}) akan dihapus permanen dari USB."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteEntry(entry)
+                        pendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Batal") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FsEntryRow(
+    entry: UsbFsEntry,
+    enabled: Boolean,
+    onOpen: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val badgeText = if (entry.isDirectory) {
+        "DIR"
+    } else {
+        entry.name.substringAfterLast('.', "").uppercase().take(4).ifEmpty { "FILE" }
+    }
+    val badgeColor = if (entry.isDirectory) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer
+    }
+    val badgeTextColor = if (entry.isDirectory) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled && entry.isDirectory, onClick = onOpen)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            color = badgeColor,
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.width(42.dp).height(26.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = badgeText,
+                    color = badgeTextColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!entry.isDirectory) {
+                Text(
+                    text = Formatters.formatBytes(entry.sizeBytes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (!entry.isDirectory) {
+            IconButton(onClick = onExport, enabled = enabled, modifier = Modifier.size(34.dp)) {
+                Icon(Icons.Default.Share, contentDescription = "Ekspor ke HP", modifier = Modifier.size(18.dp))
+            }
+        }
+        IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.size(34.dp)) {
+            Icon(
+                Icons.Default.Delete,
+                contentDescription = "Hapus",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}

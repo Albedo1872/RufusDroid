@@ -64,7 +64,16 @@ jobs:
       - name: Build e2fsprogs (Android arm64-v8a & Host x86_64)
         run: python3 scripts/build_e2fsprogs.py --android-abi arm64-v8a --host-out "${{ runner.temp }}/native-host-e2fs"
 
-      - name: Link combined host JNI library (NTFS + ext4 + ISO/UDF)
+      - name: Cache FatFs sources
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/cpp/prebuilt_fatfs
+          key: fatfs-r015-${{ hashFiles('scripts/fetch_fatfs.py') }}
+
+      - name: Fetch & configure FatFs (FAT32 / exFAT)
+        run: python3 scripts/fetch_fatfs.py
+
+      - name: Link combined host JNI library (NTFS + ext4 + FAT/exFAT + ISO/UDF)
         run: python3 scripts/link_host_native.py --out "${{ runner.temp }}/native-host"
 
       - name: Run native ASan/UBSan smoke test (mkntfs)

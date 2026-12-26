@@ -16,6 +16,10 @@ OWN_SOURCES = [
     "ext4_jni.c",
     "iso_reader.c",
     "winiso_jni.c",
+    "fs_fat.c",
+    "fs_ntfs.c",
+    "fs_ext4.c",
+    "fs_jni.c",
 ]
 MKNTFS_FILES = ["mkntfs.c", "attrdef.c", "boot.c", "sd.c", "utils.c"]
 
@@ -37,6 +41,7 @@ def main():
     cpp_dir = os.path.join(repo, "app", "src", "main", "cpp")
     ntfs_dir = os.path.join(cpp_dir, "prebuilt")
     e2fs_dir = os.path.join(cpp_dir, "prebuilt_e2fs")
+    fatfs_dir = os.path.join(cpp_dir, "prebuilt_fatfs")
     ntfs_host = os.path.join(ntfs_dir, "host-x86_64")
     e2fs_host = os.path.join(e2fs_dir, "host-x86_64")
     patched_dir = os.path.join(ntfs_dir, "patched_ntfsprogs")
@@ -55,10 +60,15 @@ def main():
         f"-I{os.path.join(ntfs_dir, 'src', 'ntfs-3g', 'include', 'ntfs-3g')}",
         f"-I{patched_dir}",
         f"-I{os.path.join(e2fs_host, 'include')}",
+        f"-I{fatfs_dir}",
         f"-I{os.path.join(java_home, 'include')}",
         f"-I{os.path.join(java_home, 'include', 'linux')}",
     ]
-    sources = [os.path.join(cpp_dir, s) for s in OWN_SOURCES] + [os.path.join(patched_dir, f) for f in MKNTFS_FILES]
+    sources = (
+        [os.path.join(cpp_dir, s) for s in OWN_SOURCES]
+        + [os.path.join(fatfs_dir, 'ff.c'), os.path.join(fatfs_dir, 'ffunicode.c')]
+        + [os.path.join(patched_dir, f) for f in MKNTFS_FILES]
+    )
 
     out_dir = os.path.abspath(args.out)
     os.makedirs(out_dir, exist_ok=True)

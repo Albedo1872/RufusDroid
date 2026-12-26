@@ -225,7 +225,8 @@ class UsbDriveManager(private val context: Context) {
         // Brief settle delay after detaching Android's usb-storage kernel driver.
         Thread.sleep(150)
 
-        val scsiDevice = ScsiBotDevice(connection, botInterface, bulkIn, bulkOut, logger, highSpeedMode)
+        val devKey = "${device.deviceId}:${device.vendorId}:${device.productId}"
+        val scsiDevice = ScsiBotDevice(connection, botInterface, bulkIn, bulkOut, logger, highSpeedMode, devKey)
         try {
             scsiDevice.initialize()
             return scsiDevice

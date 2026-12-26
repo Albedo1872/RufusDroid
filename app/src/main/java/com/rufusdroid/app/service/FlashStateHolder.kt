@@ -64,6 +64,9 @@ object FlashStateHolder {
     private val _probeStates = MutableStateFlow<Map<Int, UsbProbeState>>(emptyMap())
     val probeStates: StateFlow<Map<Int, UsbProbeState>> = _probeStates.asStateFlow()
 
+    private val _fsRefreshVersion = MutableStateFlow(0)
+    val fsRefreshVersion: StateFlow<Int> = _fsRefreshVersion.asStateFlow()
+
     fun updateState(transform: (FlashUiState) -> FlashUiState) {
         _state.update(transform)
     }
@@ -91,6 +94,10 @@ object FlashStateHolder {
             val next = current + line
             if (next.size > MAX_LOG_LINES) next.takeLast(MAX_LOG_LINES) else next
         }
+    }
+
+    fun notifyFsChanged() {
+        _fsRefreshVersion.update { it + 1 }
     }
 
     fun clearLogs() {

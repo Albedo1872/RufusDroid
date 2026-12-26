@@ -33,6 +33,9 @@ import com.rufusdroid.app.engine.VentoyInstaller
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
+import com.rufusdroid.app.engine.UsbFileManager
+import com.rufusdroid.app.engine.UsbFsType
+import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VerifyMode
 import com.rufusdroid.app.engine.WindowsIsoFlasher
 import com.rufusdroid.app.engine.WindowsIsoPhase
@@ -60,6 +63,8 @@ class FlashService : Service() {
         const val ACTION_FORMAT = "com.rufusdroid.app.action.START_FORMAT"
         const val ACTION_VENTOY = "com.rufusdroid.app.action.START_VENTOY"
         const val ACTION_WINDOWS_ISO = "com.rufusdroid.app.action.START_WINDOWS_ISO"
+        const val ACTION_FS_IMPORT = "com.rufusdroid.app.action.FS_IMPORT"
+        const val ACTION_FS_EXPORT = "com.rufusdroid.app.action.FS_EXPORT"
         const val ACTION_CANCEL = "com.rufusdroid.app.action.CANCEL_FLASH"
 
         const val EXTRA_DEVICE_ID = "extra_device_id"
@@ -86,6 +91,13 @@ class FlashService : Service() {
         const val EXTRA_WIN_NO_BITLOCKER = "extra_win_no_bitlocker"
         const val EXTRA_WIN_NO_TELEMETRY = "extra_win_no_telemetry"
         const val EXTRA_WIN_LOCAL_USER = "extra_win_local_user"
+        const val EXTRA_FS_TYPE = "extra_fs_type"
+        const val EXTRA_FS_LABEL = "extra_fs_label"
+        const val EXTRA_FS_START_LBA = "extra_fs_start_lba"
+        const val EXTRA_FS_SECTOR_COUNT = "extra_fs_sector_count"
+        const val EXTRA_FS_PATH = "extra_fs_path"
+        const val EXTRA_FS_URI = "extra_fs_uri"
+        const val EXTRA_FS_TOTAL_BYTES = "extra_fs_total_bytes"
 
         fun startFlash(
             context: Context,
@@ -165,6 +177,56 @@ class FlashService : Service() {
                 putExtra(EXTRA_WIN_NO_BITLOCKER, request.disableBitLocker)
                 putExtra(EXTRA_WIN_NO_TELEMETRY, request.disableDataCollection)
                 putExtra(EXTRA_WIN_LOCAL_USER, request.localUsername)
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startFsImport(
+            context: Context,
+            deviceId: Int,
+            partition: UsbPartitionInfo,
+            destDirPath: String,
+            sourceUri: Uri,
+            highSpeed: Boolean
+        ) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_FS_IMPORT
+                data = sourceUri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_FS_TYPE, partition.fsType.code)
+                putExtra(EXTRA_FS_LABEL, partition.fsLabel)
+                putExtra(EXTRA_FS_START_LBA, partition.startLba)
+                putExtra(EXTRA_FS_SECTOR_COUNT, partition.sectorCount)
+                putExtra(EXTRA_FS_PATH, destDirPath)
+                putExtra(EXTRA_FS_URI, sourceUri.toString())
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startFsExport(
+            context: Context,
+            deviceId: Int,
+            partition: UsbPartitionInfo,
+            srcFilePath: String,
+            expectedBytes: Long,
+            destUri: Uri,
+            highSpeed: Boolean
+        ) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_FS_EXPORT
+                data = destUri
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_FS_TYPE, partition.fsType.code)
+                putExtra(EXTRA_FS_LABEL, partition.fsLabel)
+                putExtra(EXTRA_FS_START_LBA, partition.startLba)
+                putExtra(EXTRA_FS_SECTOR_COUNT, partition.sectorCount)
+                putExtra(EXTRA_FS_PATH, srcFilePath)
+                putExtra(EXTRA_FS_TOTAL_BYTES, expectedBytes)
+                putExtra(EXTRA_FS_URI, destUri.toString())
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -306,6 +368,33 @@ class FlashService : Service() {
                 val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
                 startForegroundWithNotification("Menyiapkan USB Windows...", 0, indeterminate = true)
                 beginWindowsIso(deviceId, Uri.parse(uriStr), req, highSpeed)
+            }
+            ACTION_FS_IMPORT, ACTION_FS_EXPORT -> {
+                if (activeJob?.isActive == true) {
+                    FlashStateHolder.log("SERVICE: Proses USB lain masih berjalan.")
+                    return START_NOT_STICKY
+                }
+                val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, -1)
+                val uriStr = intent.getStringExtra(EXTRA_FS_URI)
+                val fsPath = intent.getStringExtra(EXTRA_FS_PATH) ?: "/"
+                val fsType = UsbFsType.fromCode(intent.getIntExtra(EXTRA_FS_TYPE, 0))
+                val fsLabel = intent.getStringExtra(EXTRA_FS_LABEL) ?: fsType.label
+                val startLba = intent.getLongExtra(EXTRA_FS_START_LBA, -1L)
+                val sectorCount = intent.getLongExtra(EXTRA_FS_SECTOR_COUNT, 0L)
+                val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
+                if (deviceId == -1 || uriStr.isNullOrBlank() || startLba < 0L || sectorCount <= 0L) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val part = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
+                if (intent.action == ACTION_FS_IMPORT) {
+                    startForegroundWithNotification("Menyalin file ke USB...", 0, indeterminate = true)
+                    beginFsImport(deviceId, part, fsPath, Uri.parse(uriStr), highSpeed)
+                } else {
+                    val expectedBytes = intent.getLongExtra(EXTRA_FS_TOTAL_BYTES, 0L)
+                    startForegroundWithNotification("Mengekspor file dari USB...", 0, indeterminate = true)
+                    beginFsExport(deviceId, part, fsPath, expectedBytes, Uri.parse(uriStr), highSpeed)
+                }
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
@@ -452,6 +541,7 @@ class FlashService : Service() {
                 )
             }
             FlashStateHolder.log("=== FLASH SUKSES ($summary) ===")
+            FlashStateHolder.notifyFsChanged()
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
                 buildNotification("Flash selesai! ($summary)", 100, indeterminate = false, ongoing = false)
@@ -536,6 +626,7 @@ class FlashService : Service() {
                 )
             }
             FlashStateHolder.log("=== OPERASI FORMAT SUKSES ($summary) ===")
+            FlashStateHolder.notifyFsChanged()
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
                 buildNotification("$doneMsg ($summary)", 100, indeterminate = false, ongoing = false)
@@ -628,6 +719,7 @@ class FlashService : Service() {
                 )
             }
             FlashStateHolder.log("=== VENTOY ${request.operation.name} SUKSES ($summary) ===")
+            FlashStateHolder.notifyFsChanged()
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
                 buildNotification("$doneMsg ($summary)", 100, indeterminate = false, ongoing = false)
@@ -732,10 +824,152 @@ class FlashService : Service() {
                 )
             }
             FlashStateHolder.log("=== USB WINDOWS SUKSES ($summary) ===")
+            FlashStateHolder.notifyFsChanged()
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
                 buildNotification("USB Windows selesai! ($summary)", 100, indeterminate = false, ongoing = false)
             )
+        }
+    }
+
+    private fun beginFsImport(
+        deviceId: Int,
+        partition: UsbPartitionInfo,
+        destDirPath: String,
+        sourceUri: Uri,
+        highSpeed: Boolean
+    ) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var lastNotifNs = startNs - 400_000_000L
+            FlashStateHolder.updateState {
+                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan penyalinan ke USB...")
+            }
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            var fileName = "file"
+            var totalBytes = 0L
+            SafImageSource.open(contentResolver, sourceUri).use { source ->
+                fileName = source.displayName
+                totalBytes = source.sizeBytes
+                val destPath = UsbFileManager.joinPath(destDirPath, fileName)
+                FlashStateHolder.log("FS: Menyalin '$fileName' (${Formatters.formatBytes(totalBytes)}) -> $destPath (${partition.fsLabel})")
+
+                driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                    val xferStart = System.nanoTime()
+                    UsbFileManager.importFile(botDevice, partition, destPath, source, FlashStateHolder::log) { done ->
+                        val now = System.nanoTime()
+                        val dt = maxOf(0.001, (now - xferStart) / 1_000_000_000.0)
+                        val speed = (done / (1024.0 * 1024.0)) / dt
+                        val eta = if (speed > 0.01 && totalBytes > done) ((totalBytes - done) / (speed * 1024.0 * 1024.0)).toLong() else 0L
+                        FlashStateHolder.updateState {
+                            it.copy(
+                                status = FlashStatus.WRITING,
+                                bytesProcessed = done,
+                                totalBytes = totalBytes,
+                                isoTotalBytes = totalBytes,
+                                customFraction = null,
+                                speedMBps = speed,
+                                etaSeconds = eta,
+                                message = "Menyalin: $fileName"
+                            )
+                        }
+                        if (now - lastNotifNs >= 500_000_000L) {
+                            val pct = if (totalBytes > 0L) ((done * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+                            notificationManager.notify(NOTIFICATION_ID, buildNotification("Menyalin $fileName ($pct%)", pct, false))
+                            lastNotifNs = now
+                        }
+                    }
+                }
+            }
+
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val summary = "$fileName · ${Formatters.formatBytes(totalBytes)} · ${Formatters.formatEta(elapsedSec)}"
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = "File berhasil disalin ke USB!",
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.notifyFsChanged()
+            FlashStateHolder.log("FS: Selesai menyalin '$fileName' ($summary)")
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Salin selesai: $fileName", 100, false, false))
+        }
+    }
+
+    private fun beginFsExport(
+        deviceId: Int,
+        partition: UsbPartitionInfo,
+        srcFilePath: String,
+        expectedBytes: Long,
+        destUri: Uri,
+        highSpeed: Boolean
+    ) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var lastNotifNs = startNs - 400_000_000L
+            val fileName = srcFilePath.substringAfterLast('/')
+            FlashStateHolder.updateState {
+                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan ekspor dari USB...")
+            }
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            FlashStateHolder.log("FS: Mengekspor '$srcFilePath' (${Formatters.formatBytes(expectedBytes)}) ke HP...")
+            var exported = 0L
+            val outStream = contentResolver.openOutputStream(destUri, "w")
+                ?: throw IOException("Tidak dapat membuka file tujuan di penyimpanan HP.")
+            outStream.use { out ->
+                driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                    val xferStart = System.nanoTime()
+                    UsbFileManager.exportFile(botDevice, partition, srcFilePath, out, FlashStateHolder::log) { done ->
+                        exported = done
+                        val now = System.nanoTime()
+                        val dt = maxOf(0.001, (now - xferStart) / 1_000_000_000.0)
+                        val speed = (done / (1024.0 * 1024.0)) / dt
+                        val total = maxOf(expectedBytes, done)
+                        val eta = if (speed > 0.01 && total > done) ((total - done) / (speed * 1024.0 * 1024.0)).toLong() else 0L
+                        FlashStateHolder.updateState {
+                            it.copy(
+                                status = FlashStatus.WRITING,
+                                bytesProcessed = done,
+                                totalBytes = total,
+                                isoTotalBytes = total,
+                                customFraction = null,
+                                speedMBps = speed,
+                                etaSeconds = eta,
+                                message = "Mengekspor: $fileName"
+                            )
+                        }
+                        if (now - lastNotifNs >= 500_000_000L) {
+                            val pct = if (total > 0L) ((done * 100L) / total).toInt().coerceIn(0, 100) else 0
+                            notificationManager.notify(NOTIFICATION_ID, buildNotification("Mengekspor $fileName ($pct%)", pct, false))
+                            lastNotifNs = now
+                        }
+                    }
+                }
+            }
+
+            val finalBytes = maxOf(exported, expectedBytes)
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val summary = "$fileName · ${Formatters.formatBytes(finalBytes)} · ${Formatters.formatEta(elapsedSec)}"
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = "File berhasil diekspor ke HP!",
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.log("FS: Selesai mengekspor '$fileName' ($summary)")
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Ekspor selesai: $fileName", 100, false, false))
         }
     }
 

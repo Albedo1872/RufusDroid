@@ -4,6 +4,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import java.io.IOException
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -17,7 +18,8 @@ class ScsiBotDevice(
     private val bulkIn: UsbEndpoint,
     private val bulkOut: UsbEndpoint,
     private val logger: (String) -> Unit,
-    highSpeedMode: Boolean = false
+    highSpeedMode: Boolean = false,
+    private val deviceKey: String? = null
 ) : RawBlockDevice {
 
     companion object {
@@ -30,11 +32,17 @@ class ScsiBotDevice(
 
         const val FAST_BULK_TRANSFER_BYTES = 128 * 1024
         const val FAST_SCSI_TRANSFER_BYTES = 256 * 1024
+
+        // Remembers attached devices whose controller rejected SYNCHRONIZE CACHE (10)
+        // with ILLEGAL REQUEST (0x05) so we avoid repeated STALL/clearHalt cycles.
+        private val unsupportedSyncCacheKeys = Collections.synchronizedSet(mutableSetOf<String>())
     }
 
     private val tagCounter = AtomicInteger(1)
     private val cswBuffer = ByteArray(ScsiProtocol.CSW_SIZE)
     private var closed = false
+    @Volatile
+    private var syncCacheUnsupported = deviceKey != null && deviceKey in unsupportedSyncCacheKeys
     private var activeLun = 0
 
     @Volatile
@@ -286,6 +294,7 @@ class ScsiBotDevice(
 
     override fun syncCache() {
         check(!closed) { "Device sudah ditutup" }
+        if (syncCacheUnsupported) return
         logger("SCSI: Mengirim SYNCHRONIZE CACHE (10)...")
         val csw = executeRawCommand(
             cdb = ScsiProtocol.cdbSynchronizeCache10(),
@@ -302,7 +311,9 @@ class ScsiBotDevice(
                 val sense = readRequestSense()
                 // Many inexpensive USB flash drives & card readers return ILLEGAL REQUEST (0x05) for SYNC CACHE.
                 if (sense.senseKey == 0x05) {
-                    logger("SCSI: Peringatan — drive tidak mendukung SYNCHRONIZE CACHE ($sense), diabaikan.")
+                    syncCacheUnsupported = true
+                    deviceKey?.let { unsupportedSyncCacheKeys.add(it) }
+                    logger("SCSI: Peringatan — drive tidak mendukung SYNCHRONIZE CACHE ($sense), diabaikan untuk sesi ini.")
                 } else {
                     throw IOException("SYNCHRONIZE CACHE gagal: $sense")
                 }

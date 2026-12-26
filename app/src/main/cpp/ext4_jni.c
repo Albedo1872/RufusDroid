@@ -12,7 +12,7 @@
 #include <ext2fs/ext2_fs.h>
 #include <ext2fs/ext2fs.h>
 
-static struct struct_io_manager rufus_ext2_io_manager;
+struct struct_io_manager rufus_ext2_io_manager;
 
 static errcode_t ext2_io_open(const char *name, int flags, io_channel *channel) {
     (void)flags;
@@ -124,7 +124,7 @@ static errcode_t ext2_io_flush(io_channel channel) {
     return 0;
 }
 
-static struct struct_io_manager rufus_ext2_io_manager = {
+struct struct_io_manager rufus_ext2_io_manager = {
     .magic       = EXT2_ET_MAGIC_IO_MANAGER,
     .name        = "RufusDroid JNI I/O Manager",
     .open        = ext2_io_open,

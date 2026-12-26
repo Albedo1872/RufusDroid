@@ -1,6 +1,7 @@
 package com.rufusdroid.app.ui
 
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -81,6 +82,9 @@ import com.rufusdroid.app.engine.VentoyConfig
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
+import com.rufusdroid.app.engine.UsbFileManager
+import com.rufusdroid.app.engine.UsbFsEntry
+import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VerifyMode
 import com.rufusdroid.app.engine.WindowsIsoRequest
 import com.rufusdroid.app.service.FlashStateHolder
@@ -122,6 +126,14 @@ fun RufusDroidScreen(
     onConfirmWindowsIso: (UsbDriveInfo, SelectedIsoInfo, WindowsIsoRequest, Boolean) -> Unit,
     onConfirmFormat: (UsbDriveInfo, FormatRequest, Boolean) -> Unit,
     onConfirmVentoy: (UsbDriveInfo, VentoyRequest, Boolean) -> Unit,
+    fsState: FileManagerUiState,
+    onFsScanAndRefresh: (UsbDriveInfo) -> Unit,
+    onFsSelectPartition: (UsbDriveInfo, UsbPartitionInfo) -> Unit,
+    onFsNavigate: (UsbDriveInfo, UsbPartitionInfo, String) -> Unit,
+    onFsCreateFolder: (UsbDriveInfo, UsbPartitionInfo, String, String) -> Unit,
+    onFsDeleteEntry: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry) -> Unit,
+    onFsImportFile: (UsbDriveInfo, UsbPartitionInfo, String, Uri, Boolean) -> Unit,
+    onFsExportFile: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, Uri, Boolean) -> Unit,
     onCancelOperation: () -> Unit
 ) {
     val context = LocalContext.current
@@ -131,6 +143,8 @@ fun RufusDroidScreen(
     val flashState by FlashStateHolder.state.collectAsStateWithLifecycle()
     val probeStates by FlashStateHolder.probeStates.collectAsStateWithLifecycle()
     val logs by FlashStateHolder.logs.collectAsStateWithLifecycle()
+    val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
+    var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
@@ -148,6 +162,28 @@ fun RufusDroidScreen(
     var checksumJob by remember { mutableStateOf<Job?>(null) }
     var checksumProgress by remember { mutableStateOf<Float?>(null) }
     var checksumResult by remember { mutableStateOf<ChecksumResult?>(null) }
+
+    val fsImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val drive = drives.firstOrNull { it.deviceId == selectedDeviceId }
+        val part = fsState.selectedPartition
+        if (uri != null && drive != null && part != null) {
+            onFsImportFile(drive, part, fsState.currentPath, uri, highSpeed)
+        }
+    }
+
+    val fsExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val entry = pendingExportEntry
+        pendingExportEntry = null
+        val drive = drives.firstOrNull { it.deviceId == selectedDeviceId }
+        val part = fsState.selectedPartition
+        if (uri != null && entry != null && drive != null && part != null) {
+            onFsExportFile(drive, part, fsState.currentPath, entry, uri, highSpeed)
+        }
+    }
 
     val createJsonLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -211,8 +247,15 @@ fun RufusDroidScreen(
         selectedProbe !is UsbProbeState.Ejecting &&
         selectedProbe !is UsbProbeState.Ejected
 
-    val canFlash = !flashState.isActive && driveReadyForAction && selectedIso != null && !isoTooLarge
-    val canFormat = !flashState.isActive && driveReadyForAction
+    val canFlash = !flashState.isActive && driveReadyForAction && !fsState.isLoading && selectedIso != null && !isoTooLarge
+
+    LaunchedEffect(selectedTab, selectedDeviceId, selectedProbe, fsRefreshVersion) {
+        val d = selectedDrive
+        if (selectedTab == 3 && d != null && selectedProbe is UsbProbeState.Ready && !flashState.isActive && NativeBridge.isLoaded) {
+            onFsScanAndRefresh(d)
+        }
+    }
+    val canFormat = !flashState.isActive && driveReadyForAction && !fsState.isLoading
 
     Scaffold(
         topBar = {
@@ -221,7 +264,7 @@ fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "v0.6.0 · Non-Root USB Utility",
+                            "v0.7.0 · Non-Root USB Utility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -251,7 +294,7 @@ fun RufusDroidScreen(
             )
 
             // 3-Tab Mode Selector
-            val tabTitles = listOf("ISO / DD", "Ventoy", "Format")
+            val tabTitles = listOf("ISO / DD", "Ventoy", "Format", "File")
             PrimaryTabRow(selectedTabIndex = selectedTab) {
                 tabTitles.forEachIndexed { index, title ->
                     Tab(
@@ -348,6 +391,34 @@ fun RufusDroidScreen(
                     onRequestChange = { formatRequest = it },
                     onStartFormat = { selectedDrive?.let { onRequestAction(it, PendingActionType.FORMAT) } },
                     onCancelOperation = onCancelOperation
+                )
+                3 -> FileManagerTab(
+                    hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
+                    isServiceBusy = flashState.isActive,
+                    state = fsState,
+                    onScanAndRefresh = { selectedDrive?.let { onFsScanAndRefresh(it) } },
+                    onSelectPartition = { part -> selectedDrive?.let { onFsSelectPartition(it, part) } },
+                    onNavigate = { path ->
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsNavigate(d, p, path)
+                    },
+                    onNavigateUp = {
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsNavigate(d, p, UsbFileManager.parentPath(fsState.currentPath))
+                    },
+                    onCreateFolder = { name ->
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsCreateFolder(d, p, fsState.currentPath, name)
+                    },
+                    onDeleteEntry = { entry ->
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsDeleteEntry(d, p, fsState.currentPath, entry)
+                    },
+                    onImportFile = { fsImportLauncher.launch(arrayOf("*/*")) },
+                    onExportEntry = { entry ->
+                        pendingExportEntry = entry
+                        fsExportLauncher.launch(entry.name)
+                    }
                 )
             }
 

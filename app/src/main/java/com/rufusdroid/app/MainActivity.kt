@@ -28,9 +28,14 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
 import com.rufusdroid.app.engine.Formatters
+import com.rufusdroid.app.engine.PartitionScanner
+import com.rufusdroid.app.engine.UsbFileManager
+import com.rufusdroid.app.engine.UsbFsEntry
+import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.service.FlashService
 import com.rufusdroid.app.service.FlashStateHolder
+import com.rufusdroid.app.ui.FileManagerUiState
 import com.rufusdroid.app.ui.PendingActionType
 import com.rufusdroid.app.ui.RufusDroidScreen
 import com.rufusdroid.app.usb.UsbDriveInfo
@@ -50,6 +55,9 @@ class MainActivity : ComponentActivity() {
     private var selectedDeviceIdState by mutableStateOf<Int?>(null)
     private var pendingActionAfterPermission: Pair<Int, PendingActionType>? = null
     private var confirmActionState by mutableStateOf<PendingActionType?>(null)
+    private var fsState by mutableStateOf(FileManagerUiState())
+    private var fsJob: Job? = null
+    private var fsLastDeviceId: Int? = null
 
     private val probeMutex = Mutex()
     private val activeProbeJobs = mutableMapOf<Int, Job>()
@@ -198,6 +206,25 @@ class MainActivity : ComponentActivity() {
                             FlashService.startVentoy(this@MainActivity, drive.deviceId, request, highSpeed)
                         }
                     },
+                    fsState = fsState,
+                    onFsScanAndRefresh = { drive -> runFsScan(drive) },
+                    onFsSelectPartition = { drive, part -> runFsList(drive, part, "/") },
+                    onFsNavigate = { drive, part, path -> runFsList(drive, part, path) },
+                    onFsCreateFolder = { drive, part, dirPath, name -> runFsMkdir(drive, part, dirPath, name) },
+                    onFsDeleteEntry = { drive, part, dirPath, entry -> runFsDelete(drive, part, dirPath, entry) },
+                    onFsImportFile = { drive, part, dirPath, uri, highSpeed ->
+                        lifecycleScope.launch {
+                            fsJob?.let { if (it.isActive) it.join() }
+                            FlashService.startFsImport(this@MainActivity, drive.deviceId, part, dirPath, uri, highSpeed)
+                        }
+                    },
+                    onFsExportFile = { drive, part, dirPath, entry, uri, highSpeed ->
+                        lifecycleScope.launch {
+                            fsJob?.let { if (it.isActive) it.join() }
+                            val src = UsbFileManager.joinPath(dirPath, entry.name)
+                            FlashService.startFsExport(this@MainActivity, drive.deviceId, part, src, entry.sizeBytes, uri, highSpeed)
+                        }
+                    },
                     onCancelOperation = { FlashService.cancel(this) }
                 )
             }
@@ -260,6 +287,11 @@ class MainActivity : ComponentActivity() {
         val activeIds = found.map { it.deviceId }.toSet()
         activeProbeJobs.keys.filter { it !in activeIds }.forEach { detachedId ->
             activeProbeJobs.remove(detachedId)?.cancel()
+            if (fsLastDeviceId == detachedId) {
+                fsJob?.cancel()
+                fsState = FileManagerUiState()
+                fsLastDeviceId = null
+            }
         }
         promptedDeviceIds.retainAll(activeIds)
         ejectedDeviceIds.retainAll(activeIds)
@@ -337,6 +369,153 @@ class MainActivity : ComponentActivity() {
                 } catch (e: Exception) {
                     FlashStateHolder.log("USB: Gagal eject (${e.message}).")
                     FlashStateHolder.setProbeState(drive.deviceId, UsbProbeState.Error(e.message ?: "Gagal eject"))
+                }
+            }
+        }
+    }
+
+    private fun runFsScan(drive: UsbDriveInfo) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        val sameDrive = fsLastDeviceId == drive.deviceId
+        val prevPart = if (sameDrive) fsState.selectedPartition else null
+        val prevPath = if (sameDrive) fsState.currentPath else "/"
+        fsLastDeviceId = drive.deviceId
+        fsState = fsState.copy(isLoading = true, error = null)
+
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                        val parts = PartitionScanner.scan(scsi)
+                        val chosen = prevPart?.let { pp -> parts.firstOrNull { it.startLba == pp.startLba && it.isSupported } }
+                            ?: parts.filter { it.isSupported }.maxByOrNull { it.sectorCount }
+                        if (chosen == null) {
+                            fsState = FileManagerUiState(
+                                isLoading = false,
+                                partitions = parts,
+                                error = if (parts.isEmpty()) "Tidak ditemukan partisi yang didukung pada drive ini." else "Tidak ada partisi dengan filesystem yang didukung (FAT32/exFAT/NTFS/ext4)."
+                            )
+                            return@use
+                        }
+                        val targetPath = if (prevPart?.startLba == chosen.startLba) prevPath else "/"
+                        val listing = runCatching { UsbFileManager.listDirectory(scsi, chosen, targetPath, FlashStateHolder::log) }
+                            .getOrElse { UsbFileManager.listDirectory(scsi, chosen, "/", FlashStateHolder::log) }
+                        fsState = FileManagerUiState(
+                            isLoading = false,
+                            partitions = parts,
+                            selectedPartition = chosen,
+                            currentPath = targetPath,
+                            entries = listing.entries,
+                            totalBytes = listing.totalBytes,
+                            freeBytes = listing.freeBytes,
+                            volumeLabel = listing.volumeLabel.ifEmpty { chosen.volumeLabel },
+                            error = null
+                        )
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Gagal memindai drive USB."
+                    FlashStateHolder.log("FS ERR: $msg")
+                    fsState = fsState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
+    private fun runFsList(drive: UsbDriveInfo, part: UsbPartitionInfo, path: String) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        fsState = fsState.copy(isLoading = true, selectedPartition = part, error = null)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                        val listing = UsbFileManager.listDirectory(scsi, part, path, FlashStateHolder::log)
+                        fsState = fsState.copy(
+                            isLoading = false,
+                            selectedPartition = part,
+                            currentPath = path,
+                            entries = listing.entries,
+                            totalBytes = listing.totalBytes,
+                            freeBytes = listing.freeBytes,
+                            volumeLabel = listing.volumeLabel.ifEmpty { part.volumeLabel },
+                            error = null
+                        )
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Gagal membuka folder."
+                    FlashStateHolder.log("FS ERR: $msg")
+                    fsState = fsState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
+    private fun runFsMkdir(drive: UsbDriveInfo, part: UsbPartitionInfo, dirPath: String, name: String) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        fsState = fsState.copy(isLoading = true, error = null)
+        val fullPath = UsbFileManager.joinPath(dirPath, name)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                        UsbFileManager.createDirectory(scsi, part, fullPath, FlashStateHolder::log)
+                        FlashStateHolder.log("FS: Folder dibuat: $fullPath")
+                        val listing = UsbFileManager.listDirectory(scsi, part, dirPath, FlashStateHolder::log)
+                        fsState = fsState.copy(
+                            isLoading = false,
+                            entries = listing.entries,
+                            totalBytes = listing.totalBytes,
+                            freeBytes = listing.freeBytes,
+                            error = null
+                        )
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Gagal membuat folder."
+                    FlashStateHolder.log("FS ERR: $msg")
+                    fsState = fsState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
+    private fun runFsDelete(drive: UsbDriveInfo, part: UsbPartitionInfo, dirPath: String, entry: UsbFsEntry) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        fsState = fsState.copy(isLoading = true, error = null)
+        val fullPath = UsbFileManager.joinPath(dirPath, entry.name)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, FlashStateHolder::log, highSpeedMode = false).use { scsi ->
+                        UsbFileManager.deletePath(scsi, part, fullPath, FlashStateHolder::log)
+                        FlashStateHolder.log("FS: Dihapus: $fullPath")
+                        val listing = UsbFileManager.listDirectory(scsi, part, dirPath, FlashStateHolder::log)
+                        fsState = fsState.copy(
+                            isLoading = false,
+                            entries = listing.entries,
+                            totalBytes = listing.totalBytes,
+                            freeBytes = listing.freeBytes,
+                            error = null
+                        )
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Gagal menghapus '${entry.name}'."
+                    FlashStateHolder.log("FS ERR: $msg")
+                    fsState = fsState.copy(isLoading = false, error = msg)
                 }
             }
         }

@@ -93,6 +93,78 @@ class NativeIsoSource(
     }
 }
 
+data class UsbFsEntry(
+    val name: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long
+)
+
+data class UsbDirListing(
+    val entries: List<UsbFsEntry>,
+    val totalBytes: Long,
+    val freeBytes: Long,
+    val volumeLabel: String
+)
+
+class NativeFsListCallback {
+    val entries = mutableListOf<UsbFsEntry>()
+    var totalBytes: Long = 0L
+        private set
+    var freeBytes: Long = 0L
+        private set
+    var volumeLabel: String = ""
+        private set
+
+    @Suppress("unused")
+    fun onStat(total: Long, free: Long, label: String) {
+        totalBytes = total
+        freeBytes = free
+        volumeLabel = label
+    }
+
+    @Suppress("unused")
+    fun onEntry(name: String, isDir: Boolean, sizeBytes: Long) {
+        entries.add(UsbFsEntry(name = name, isDirectory = isDir, sizeBytes = sizeBytes))
+    }
+}
+
+class NativeFsStreamCallback(
+    private val onReadFn: ((ByteArray, Int) -> Int)? = null,
+    private val onWriteFn: ((ByteArray, Int) -> Unit)? = null,
+    private val onProgressFn: (Long) -> Unit = {}
+) {
+    @Volatile
+    var lastError: Throwable? = null
+        private set
+
+    @Suppress("unused")
+    fun readChunk(buf: ByteArray, maxLen: Int): Int {
+        return try {
+            val n = onReadFn?.invoke(buf, maxLen) ?: 0
+            if (n < 0) 0 else n
+        } catch (t: Throwable) {
+            lastError = t
+            -1
+        }
+    }
+
+    @Suppress("unused")
+    fun writeChunk(buf: ByteArray, len: Int): Int {
+        return try {
+            onWriteFn?.invoke(buf, len)
+            0
+        } catch (t: Throwable) {
+            lastError = t
+            -1
+        }
+    }
+
+    @Suppress("unused")
+    fun onProgress(doneBytes: Long) {
+        onProgressFn(doneBytes)
+    }
+}
+
 object NativeBridge {
     val isLoaded: Boolean
     val loadError: String?
@@ -144,6 +216,59 @@ object NativeBridge {
         isoSource: NativeIsoSource,
         unattendXmlBytes: ByteArray?,
         callback: NativeBlockCallback
+    ): Int
+
+    @JvmStatic
+    external fun nativeFsList(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        dirPath: String,
+        blockCallback: NativeBlockCallback,
+        fsCallback: NativeFsListCallback
+    ): Int
+
+    @JvmStatic
+    external fun nativeFsMkdir(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        dirPath: String,
+        blockCallback: NativeBlockCallback
+    ): Int
+
+    @JvmStatic
+    external fun nativeFsDelete(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        targetPath: String,
+        blockCallback: NativeBlockCallback
+    ): Int
+
+    @JvmStatic
+    external fun nativeFsImportFile(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        destPath: String,
+        blockCallback: NativeBlockCallback,
+        streamCallback: NativeFsStreamCallback
+    ): Int
+
+    @JvmStatic
+    external fun nativeFsExportFile(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        srcPath: String,
+        blockCallback: NativeBlockCallback,
+        streamCallback: NativeFsStreamCallback
     ): Int
 
     @JvmStatic

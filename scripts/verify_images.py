@@ -151,6 +151,21 @@ def main():
             assert len(efi) == 64 * 1024, f"Unexpected bootx64.efi size in {name}: {len(efi)}"
             print(f"  OK extracted Windows ISO files & autounattend.xml in {name}", flush=True)
 
+
+    # 1d. Phase 4A File Manager round-trip images (after mkdir, write, read, recursive delete)
+    for name, scheme, fs in [
+        ("fs-ntfs.img", "gpt", "ntfs"),
+        ("fs-ext4.img", "gpt", "ext4"),
+        ("fs-fat32.img", "mbr", "fat32"),
+        ("fs-exfat.img", "mbr", "exfat"),
+    ]:
+        img = os.path.join(base, name)
+        if not os.path.exists(img):
+            continue
+        parts = check_partition_table(img, scheme)
+        assert len(parts) == 1, f"Expected 1 partition in {name}, got {len(parts)}"
+        check_fs(base, img, parts[0], fs, "p1")
+
     # 2. Phase 2B Ventoy images
     ventoy_dir = open(os.path.join(cache_dir, "ventoy_dir.txt"), "r", encoding="utf-8").read().strip()
     expected_version = open(os.path.join(ventoy_dir, "ventoy", "version"), "r", encoding="utf-8").read().strip()
