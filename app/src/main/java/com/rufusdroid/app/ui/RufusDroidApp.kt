@@ -106,7 +106,9 @@ import com.rufusdroid.app.engine.VentoyDiskInfo
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
+import com.rufusdroid.app.engine.DownloadRequest
 import com.rufusdroid.app.engine.UsbFileManager
+import com.rufusdroid.app.engine.UsbFsType
 import com.rufusdroid.app.engine.UsbFsEntry
 import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VerifyMode
@@ -160,6 +162,7 @@ fun RufusDroidScreen(
     onFsRenameEntry: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, String) -> Unit,
     onFsDeleteEntries: (UsbDriveInfo, UsbPartitionInfo, String, List<UsbFsEntry>) -> Unit,
     onFsImportFiles: (UsbDriveInfo, UsbPartitionInfo, String, List<Uri>, Boolean) -> Unit,
+    onFsDownloadFile: (UsbDriveInfo, UsbPartitionInfo, String, DownloadRequest, Boolean) -> Unit,
     onFsExportFile: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, Uri, Boolean) -> Unit,
     onSaveVentoyConfigToUsb: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onOpenVentoyFolder: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
@@ -176,6 +179,8 @@ fun RufusDroidScreen(
     var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
     var showThemeMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var activeHelpTopic by remember { mutableStateOf<HelpTopic?>(null) }
+    var downloadTarget by remember { mutableStateOf<Pair<UsbPartitionInfo, String>?>(null) }
     var logExpanded by remember { mutableStateOf(false) }
     val glass = LocalRufusGlass.current
 
@@ -313,17 +318,37 @@ fun RufusDroidScreen(
                             Text(
                                 "RufusDroid",
                                 fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.0 · Non-Root USB Utility",
+                                "v0.9.2 · Non-Root USB Utility",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = {
+                            activeHelpTopic = when {
+                                selectedTab == 0 && bootSelection == BootSelection.WINDOWS_ISO -> HelpTopic.WINDOWS_ISO
+                                selectedTab == 0 -> HelpTopic.ISO_DD
+                                selectedTab == 1 -> HelpTopic.VENTOY
+                                selectedTab == 2 -> HelpTopic.FORMAT
+                                else -> HelpTopic.FILE_MANAGER
+                            }
+                        }
+                    ) {
+                        HelpCircleIcon(
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     Box {
                         IconButton(onClick = { showThemeMenu = true }) {
                             ThemeModeIcon(
@@ -492,6 +517,27 @@ fun RufusDroidScreen(
                             selectedTab = 3
                         }
                     },
+                    onDownloadToVentoy = {
+                        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                        if (info != null) {
+                            val fsLabel = info.part1Fs ?: "exFAT"
+                            val fsType = when {
+                                fsLabel.equals("NTFS", true) -> UsbFsType.NTFS
+                                fsLabel.equals("ext4", true) -> UsbFsType.EXT4
+                                else -> UsbFsType.FAT_EXFAT
+                            }
+                            val p1 = UsbPartitionInfo(
+                                index = 1,
+                                startLba = info.part1StartLba,
+                                sectorCount = info.part1SectorCount,
+                                fsType = fsType,
+                                fsLabel = fsLabel,
+                                volumeLabel = "Ventoy",
+                                scheme = info.scheme.name
+                            )
+                            downloadTarget = Pair(p1, "/")
+                        }
+                    },
                     onCancelOperation = onCancelOperation
                 )
                 2 -> FormatTab(
@@ -531,6 +577,11 @@ fun RufusDroidScreen(
                         if (d != null && p != null) onFsDeleteEntries(d, p, fsState.currentPath, entries)
                     },
                     onImportFiles = { fsImportLauncher.launch(arrayOf("*/*")) },
+                    onOpenDownloadDialog = {
+                        fsState.selectedPartition?.takeIf { it.isSupported }?.let { part ->
+                            downloadTarget = Pair(part, fsState.currentPath)
+                        }
+                    },
                     onExportEntry = { entry ->
                         pendingExportEntry = entry
                         fsExportLauncher.launch(entry.name)
@@ -665,6 +716,31 @@ fun RufusDroidScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+    }
+
+    downloadTarget?.let { (part, dirPath) ->
+        val drive = selectedDrive
+        if (drive != null && !flashState.isActive) {
+            DownloadToUsbDialog(
+                partition = part,
+                destDirPath = dirPath,
+                onStartDownload = { req ->
+                    downloadTarget = null
+                    onFsDownloadFile(drive, part, dirPath, req, highSpeed)
+                },
+                onDismiss = { downloadTarget = null }
+            )
+        } else {
+            downloadTarget = null
+        }
+    }
+
+    activeHelpTopic?.let { topic ->
+        ContextualHelpSheet(
+            topic = topic,
+            onSelectTopic = { activeHelpTopic = it },
+            onDismiss = { activeHelpTopic = null }
+        )
     }
 
     if (showAboutDialog) {
@@ -1164,7 +1240,8 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                 }
             }
 
-            if (flashState.status == FlashStatus.PREPARING || flashState.status == FlashStatus.SYNCING) {
+            if (flashState.status == FlashStatus.PREPARING || flashState.status == FlashStatus.SYNCING ||
+                (flashState.status == FlashStatus.WRITING && flashState.totalBytes <= 0L)) {
                 PolishedProgressBar(progress = null)
             } else if (flashState.customFraction != null || flashState.totalBytes > 0L) {
                 PolishedProgressBar(
@@ -1233,6 +1310,20 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (flashState.bytesProcessed > 0L) {
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "%s · %.1f MB/s",
+                                Formatters.formatBytes(flashState.bytesProcessed),
+                                flashState.speedMBps
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

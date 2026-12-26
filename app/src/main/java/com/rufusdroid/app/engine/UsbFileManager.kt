@@ -141,15 +141,12 @@ object UsbFileManager {
         logger: (String) -> Unit = {},
         onProgress: (Long) -> Unit = {}
     ) {
-        coroutineContext.ensureActive()
-        ensureNative()
-        require(partition.isSupported) { "Filesystem ${partition.fsLabel} belum didukung." }
-
-        val job = coroutineContext[Job]
         var offset = 0L
-        val blkCb = NativeBlockCallback(device, { job?.isActive == false }, logger, { _, _ -> })
-        val streamCb = NativeFsStreamCallback(
-            onReadFn = { buf, maxLen ->
+        importStream(
+            device = device,
+            partition = partition,
+            destPath = destPath,
+            readChunk = { buf, maxLen ->
                 if (offset >= source.sizeBytes) {
                     0
                 } else {
@@ -160,6 +157,38 @@ object UsbFileManager {
                         n
                     }
                 }
+            },
+            logger = logger,
+            onProgress = onProgress
+        )
+    }
+
+    /**
+     * Streams arbitrary sequential bytes directly into a file on the USB partition.
+     * [readChunk] returns `> 0` bytes read into `buf[0..n-1]`, `0` on EOF, or throws on error.
+     * Works even when total file size is unknown (e.g. HTTP chunked downloads).
+     * Returns total bytes written.
+     */
+    suspend fun importStream(
+        device: RawBlockDevice,
+        partition: UsbPartitionInfo,
+        destPath: String,
+        readChunk: (ByteArray, Int) -> Int,
+        logger: (String) -> Unit = {},
+        onProgress: (Long) -> Unit = {}
+    ): Long {
+        coroutineContext.ensureActive()
+        ensureNative()
+        require(partition.isSupported) { "Filesystem ${partition.fsLabel} belum didukung." }
+
+        val job = coroutineContext[Job]
+        var totalWritten = 0L
+        val blkCb = NativeBlockCallback(device, { job?.isActive == false }, logger, { _, _ -> })
+        val streamCb = NativeFsStreamCallback(
+            onReadFn = { buf, maxLen ->
+                val n = readChunk(buf, maxLen)
+                if (n > 0) totalWritten += n.toLong()
+                if (n <= 0) 0 else n
             },
             onProgressFn = onProgress
         )
@@ -173,9 +202,10 @@ object UsbFileManager {
             blockCallback = blkCb,
             streamCallback = streamCb
         )
-        checkResult(rc, job, streamCb.lastError ?: blkCb.lastError, "Menyalin file ke '$destPath'")
+        checkResult(rc, job, streamCb.lastError ?: blkCb.lastError, "Menulis file ke '$destPath'")
         device.syncCache()
-        onProgress(source.sizeBytes)
+        onProgress(totalWritten)
+        return totalWritten
     }
 
     suspend fun exportFile(

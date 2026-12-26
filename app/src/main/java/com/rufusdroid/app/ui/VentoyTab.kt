@@ -99,6 +99,7 @@ fun VentoyTab(
     onSaveConfigJson: (String) -> Unit,
     onSaveConfigToUsb: ((String) -> Unit)? = null,
     onOpenVentoyFolder: ((String) -> Unit)? = null,
+    onDownloadToVentoy: (() -> Unit)? = null,
     onCancelOperation: () -> Unit
 ) {
     var schemeExpanded by remember { mutableStateOf(false) }
@@ -308,20 +309,6 @@ fun VentoyTab(
                     Text("*Sejajarkan partisi dengan 4K", style = MaterialTheme.typography.bodyMedium)
                 }
 
-                if (request.filesystem == TargetFilesystem.NTFS) {
-                    Text(
-                        "Catatan: Jika file manager HP tidak dapat membuka NTFS, gunakan exFAT atau tunggu pengelola file USB in-app di Tahap 4.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Text(
-                    "Opsi bertanda bintang (*) hanya berlaku untuk proses Instal baru. Perbarui menjaga semua file ISO tetap aman.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-
                 if (isBusy) {
                     Button(
                         onClick = onCancelOperation,
@@ -401,30 +388,20 @@ fun VentoyTab(
                                 Text("Buka Partisi ISO")
                             }
                         }
+                        if (onDownloadToVentoy != null) {
+                            OutlinedButton(
+                                onClick = onDownloadToVentoy,
+                                enabled = canRun,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Unduh ISO ke USB (Internet)")
+                            }
+                        }
                     }
                 }
             }
         }
 
-        GlassCard(modifier = Modifier.fillMaxWidth(), subtle = true) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "Cara pakai setelah Instal:",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    "Langsung buka tab File (atau klik Buka Partisi ISO) untuk menyalin file ISO, tema, dan ventoy.json ke partisi \"Ventoy\" tanpa cabut-colok — mendukung exFAT, FAT32, maupun NTFS.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "Aset bootloader resmi dari proyek Ventoy (GPLv3). Engine NTFS dari ntfs-3g (GPLv2+) & ext4 dari e2fsprogs (LGPLv2.1), UEFI:NTFS dari Rufus (GPLv3), FatFs (BSD-style).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
     }
 
     if (showConfigDialog) {

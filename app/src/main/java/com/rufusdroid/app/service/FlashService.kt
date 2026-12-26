@@ -34,6 +34,8 @@ import com.rufusdroid.app.engine.VentoyInstaller
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
+import com.rufusdroid.app.engine.DownloadRequest
+import com.rufusdroid.app.engine.HttpStreamDownloader
 import com.rufusdroid.app.engine.UsbFileManager
 import com.rufusdroid.app.engine.UsbFsType
 import com.rufusdroid.app.engine.UsbPartitionInfo
@@ -47,6 +49,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -58,7 +61,7 @@ class FlashService : Service() {
     companion object {
         private const val CHANNEL_ID = "rufusdroid_flash_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val WAKE_LOCK_TIMEOUT_MS = 2L * 60L * 60L * 1000L
+        private const val WAKE_LOCK_TIMEOUT_MS = 4L * 60L * 60L * 1000L
 
         const val ACTION_START = "com.rufusdroid.app.action.START_FLASH"
         const val ACTION_FORMAT = "com.rufusdroid.app.action.START_FORMAT"
@@ -66,6 +69,7 @@ class FlashService : Service() {
         const val ACTION_WINDOWS_ISO = "com.rufusdroid.app.action.START_WINDOWS_ISO"
         const val ACTION_FS_IMPORT = "com.rufusdroid.app.action.FS_IMPORT"
         const val ACTION_FS_EXPORT = "com.rufusdroid.app.action.FS_EXPORT"
+        const val ACTION_FS_DOWNLOAD = "com.rufusdroid.app.action.FS_DOWNLOAD"
         const val ACTION_CANCEL = "com.rufusdroid.app.action.CANCEL_FLASH"
 
         const val EXTRA_DEVICE_ID = "extra_device_id"
@@ -100,6 +104,11 @@ class FlashService : Service() {
         const val EXTRA_FS_URI = "extra_fs_uri"
         const val EXTRA_FS_URI_LIST = "extra_fs_uri_list"
         const val EXTRA_FS_TOTAL_BYTES = "extra_fs_total_bytes"
+        const val EXTRA_DL_URL = "extra_dl_url"
+        const val EXTRA_DL_FILENAME = "extra_dl_filename"
+        const val EXTRA_DL_USER_AGENT = "extra_dl_user_agent"
+        const val EXTRA_DL_COOKIE = "extra_dl_cookie"
+        const val EXTRA_DL_REFERER = "extra_dl_referer"
 
         fun startFlash(
             context: Context,
@@ -246,6 +255,32 @@ class FlashService : Service() {
                 putExtra(EXTRA_FS_PATH, srcFilePath)
                 putExtra(EXTRA_FS_TOTAL_BYTES, expectedBytes)
                 putExtra(EXTRA_FS_URI, destUri.toString())
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startFsDownload(
+            context: Context,
+            deviceId: Int,
+            partition: UsbPartitionInfo,
+            destDirPath: String,
+            request: DownloadRequest,
+            highSpeed: Boolean
+        ) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_FS_DOWNLOAD
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_FS_TYPE, partition.fsType.code)
+                putExtra(EXTRA_FS_LABEL, partition.fsLabel)
+                putExtra(EXTRA_FS_START_LBA, partition.startLba)
+                putExtra(EXTRA_FS_SECTOR_COUNT, partition.sectorCount)
+                putExtra(EXTRA_FS_PATH, destDirPath)
+                putExtra(EXTRA_DL_URL, request.url)
+                putExtra(EXTRA_DL_FILENAME, request.suggestedFileName)
+                putExtra(EXTRA_DL_USER_AGENT, request.userAgent)
+                putExtra(EXTRA_DL_COOKIE, request.cookie)
+                putExtra(EXTRA_DL_REFERER, request.referer)
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -419,6 +454,34 @@ class FlashService : Service() {
                     startForegroundWithNotification("Mengekspor file dari USB...", 0, indeterminate = true)
                     beginFsExport(deviceId, part, fsPath, expectedBytes, Uri.parse(uriStr), highSpeed)
                 }
+            }
+            ACTION_FS_DOWNLOAD -> {
+                if (activeJob?.isActive == true) {
+                    FlashStateHolder.log("SERVICE: Proses USB lain masih berjalan.")
+                    return START_NOT_STICKY
+                }
+                val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, -1)
+                val url = intent.getStringExtra(EXTRA_DL_URL)
+                val fsPath = intent.getStringExtra(EXTRA_FS_PATH) ?: "/"
+                val fsType = UsbFsType.fromCode(intent.getIntExtra(EXTRA_FS_TYPE, 0))
+                val fsLabel = intent.getStringExtra(EXTRA_FS_LABEL) ?: fsType.label
+                val startLba = intent.getLongExtra(EXTRA_FS_START_LBA, -1L)
+                val sectorCount = intent.getLongExtra(EXTRA_FS_SECTOR_COUNT, 0L)
+                val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
+                if (deviceId == -1 || url.isNullOrBlank() || startLba < 0L || sectorCount <= 0L) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val part = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
+                val req = DownloadRequest(
+                    url = url,
+                    suggestedFileName = intent.getStringExtra(EXTRA_DL_FILENAME) ?: "",
+                    userAgent = intent.getStringExtra(EXTRA_DL_USER_AGENT) ?: "",
+                    cookie = intent.getStringExtra(EXTRA_DL_COOKIE) ?: "",
+                    referer = intent.getStringExtra(EXTRA_DL_REFERER) ?: ""
+                )
+                startForegroundWithNotification("Menghubungkan ke server unduhan...", 0, indeterminate = true)
+                beginFsDownload(deviceId, part, fsPath, req, highSpeed)
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
@@ -1014,6 +1077,127 @@ class FlashService : Service() {
             }
             FlashStateHolder.log("FS: Selesai mengekspor '$fileName' ($summary)")
             notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Ekspor selesai: $fileName", 100, false, false))
+        }
+    }
+
+    private fun beginFsDownload(
+        deviceId: Int,
+        partition: UsbPartitionInfo,
+        destDirPath: String,
+        request: DownloadRequest,
+        highSpeed: Boolean
+    ) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var lastNotifNs = startNs - 400_000_000L
+            FlashStateHolder.updateState {
+                FlashUiState(status = FlashStatus.PREPARING, message = "Menghubungkan ke server...")
+            }
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            val job = coroutineContext[Job]
+            val session = HttpStreamDownloader.open(
+                request = request,
+                isCancelled = { job?.isActive == false },
+                logger = FlashStateHolder::log
+            )
+            val completionHandle = job?.invokeOnCompletion { session.close() }
+            var fileName = session.meta.fileName
+            var totalBytes = session.meta.totalBytes
+            var writtenBytes = 0L
+            var resumes = 0
+            try {
+                if (partition.fsLabel.equals("FAT32", ignoreCase = true) && totalBytes >= 0xFFFFFFFFL) {
+                    throw IOException(
+                        "Ukuran file (${Formatters.formatBytes(totalBytes)}) melebihi batas 4 GB pada FAT32. " +
+                            "Gunakan partisi exFAT, NTFS, atau ext4."
+                    )
+                }
+                val destPath = UsbFileManager.joinPath(destDirPath, fileName)
+                val sizeLabel = if (totalBytes >= 0L) Formatters.formatBytes(totalBytes) else "ukuran tidak diketahui"
+                val rangeNote = if (session.meta.acceptRanges) " · resume didukung" else ""
+                FlashStateHolder.log("DL: Mengunduh '$fileName' ($sizeLabel$rangeNote) -> $destPath (${partition.fsLabel})")
+
+                FlashStateHolder.updateState {
+                    it.copy(
+                        status = FlashStatus.WRITING,
+                        bytesProcessed = 0L,
+                        totalBytes = if (totalBytes > 0L) totalBytes else 0L,
+                        isoTotalBytes = if (totalBytes > 0L) totalBytes else 0L,
+                        customFraction = null,
+                        message = "Mengunduh: $fileName"
+                    )
+                }
+
+                driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                    val xferStart = System.nanoTime()
+                    writtenBytes = UsbFileManager.importStream(
+                        device = botDevice,
+                        partition = partition,
+                        destPath = destPath,
+                        readChunk = { buf, maxLen -> session.read(buf, maxLen) },
+                        logger = FlashStateHolder::log
+                    ) { done ->
+                        val now = System.nanoTime()
+                        val dt = maxOf(0.001, (now - xferStart) / 1_000_000_000.0)
+                        val speed = (done / (1024.0 * 1024.0)) / dt
+                        val knownTotal = if (totalBytes > 0L) totalBytes else 0L
+                        val eta = if (speed > 0.01 && knownTotal > done) {
+                            ((knownTotal - done) / (speed * 1024.0 * 1024.0)).toLong()
+                        } else 0L
+                        FlashStateHolder.updateState {
+                            it.copy(
+                                status = FlashStatus.WRITING,
+                                bytesProcessed = done,
+                                totalBytes = knownTotal,
+                                isoTotalBytes = knownTotal,
+                                customFraction = null,
+                                speedMBps = speed,
+                                etaSeconds = eta,
+                                message = "Mengunduh: $fileName"
+                            )
+                        }
+                        if (now - lastNotifNs >= 500_000_000L) {
+                            if (knownTotal > 0L) {
+                                val pct = ((done * 100L) / knownTotal).toInt().coerceIn(0, 100)
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification("Mengunduh $fileName ($pct%)", pct, false)
+                                )
+                            } else {
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification("Mengunduh $fileName (${Formatters.formatBytes(done)})", 0, true)
+                                )
+                            }
+                            lastNotifNs = now
+                        }
+                    }
+                }
+                resumes = session.resumeCount
+            } finally {
+                completionHandle?.dispose()
+                session.close()
+            }
+
+            val finalBytes = if (writtenBytes > 0L) writtenBytes else maxOf(0L, totalBytes)
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val resumePart = if (resumes > 0) " · ${resumes}x resume" else ""
+            val summary = "$fileName · ${Formatters.formatBytes(finalBytes)} · ${Formatters.formatEta(elapsedSec)}$resumePart"
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = "Unduhan selesai & tersimpan di USB!",
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.notifyFsChanged()
+            FlashStateHolder.log("DL: Selesai mengunduh '$fileName' ($summary)")
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Unduhan selesai: $fileName", 100, false, false))
         }
     }
 

@@ -93,6 +93,7 @@ fun FileManagerTab(
     onRenameEntry: (UsbFsEntry, String) -> Unit,
     onDeleteEntries: (List<UsbFsEntry>) -> Unit,
     onImportFiles: () -> Unit,
+    onOpenDownloadDialog: () -> Unit,
     onExportEntry: (UsbFsEntry) -> Unit
 ) {
     val busy = isServiceBusy || state.isLoading
@@ -119,14 +120,12 @@ fun FileManagerTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("File Manager USB (Non-Root)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Akses langsung FAT32, exFAT, NTFS & ext4 tanpa vold sistem.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        "File Manager USB",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(onClick = onScanAndRefresh, enabled = hasReadyDrive && !busy) {
                         if (state.isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -247,19 +246,26 @@ fun FileManagerTab(
                         }
                     }
 
+                    OutlinedButton(
+                        onClick = onOpenDownloadDialog,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text("Unduh dari Internet", maxLines = 1, fontSize = 13.sp)
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Mode kecepatan-tinggi (256 KB)", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                            Text(
-                                "Otomatis turun ke mode standar jika controller menolak.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            "Mode kecepatan-tinggi (256 KB)",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Switch(
                             checked = highSpeed,

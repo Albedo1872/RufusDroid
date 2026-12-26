@@ -238,6 +238,12 @@ class MainActivity : ComponentActivity() {
                             FlashService.startFsImportMultiple(this@MainActivity, drive.deviceId, part, dirPath, uris, highSpeed)
                         }
                     },
+                    onFsDownloadFile = { drive, part, dirPath, req, highSpeed ->
+                        lifecycleScope.launch {
+                            fsJob?.let { if (it.isActive) it.join() }
+                            FlashService.startFsDownload(this@MainActivity, drive.deviceId, part, dirPath, req, highSpeed)
+                        }
+                    },
                     onFsExportFile = { drive, part, dirPath, entry, uri, highSpeed ->
                         lifecycleScope.launch {
                             fsJob?.let { if (it.isActive) it.join() }
