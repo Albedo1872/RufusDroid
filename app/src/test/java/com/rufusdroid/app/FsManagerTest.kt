@@ -61,6 +61,7 @@ class FsManagerTest {
     }
 
     private suspend fun verifyRoundTrip(imgName: String, scheme: PartitionScheme, fs: TargetFilesystem, label: String) {
+        val log: (String) -> Unit = { msg -> println("[$imgName] $msg") }
         val file = prepareImageFile(imgName)
         FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
             DiskFormatter.execute(
@@ -94,7 +95,7 @@ class FsManagerTest {
             assertArrayEquals("Exported payload mismatch in $imgName", payload, out.toByteArray())
 
             // 4. rename file /docs/sample.bin -> /docs/renamed.bin and verify payload
-            UsbFileManager.renamePath(dev, part, "/docs/sample.bin", "/docs/renamed.bin")
+            UsbFileManager.renamePath(dev, part, "/docs/sample.bin", "/docs/renamed.bin", log)
             val afterFileRename = UsbFileManager.listDirectory(dev, part, "/docs")
             assertFalse(afterFileRename.entries.any { it.name.equals("sample.bin", ignoreCase = true) })
             assertTrue(afterFileRename.entries.any { it.name.equals("renamed.bin", ignoreCase = true) })
@@ -103,7 +104,7 @@ class FsManagerTest {
             assertArrayEquals("Renamed payload mismatch in $imgName", payload, outRenamed.toByteArray())
 
             // 5. rename non-empty dir /docs/nested -> /docs/nested_renamed and verify child still exists
-            UsbFileManager.renamePath(dev, part, "/docs/nested", "/docs/nested_renamed")
+            UsbFileManager.renamePath(dev, part, "/docs/nested", "/docs/nested_renamed", log)
             val renamedDirList = UsbFileManager.listDirectory(dev, part, "/docs/nested_renamed")
             assertTrue(renamedDirList.entries.any { it.name.equals("tmp.txt", ignoreCase = true) })
 
@@ -123,15 +124,15 @@ class FsManagerTest {
             assertTrue(after.entries.any { it.name.equals("renamed.bin", ignoreCase = true) })
 
             // 8. cross-folder move file: /docs/renamed.bin -> /archive/moved.bin
-            UsbFileManager.createDirectory(dev, part, "/archive")
-            UsbFileManager.renamePath(dev, part, "/docs/renamed.bin", "/archive/moved.bin")
+            UsbFileManager.createDirectory(dev, part, "/archive", log)
+            UsbFileManager.renamePath(dev, part, "/docs/renamed.bin", "/archive/moved.bin", log)
             assertFalse(UsbFileManager.listDirectory(dev, part, "/docs").entries.any { it.name.equals("renamed.bin", ignoreCase = true) })
             assertTrue(UsbFileManager.listDirectory(dev, part, "/archive").entries.any { it.name.equals("moved.bin", ignoreCase = true) })
 
             // 9. cross-folder move non-empty dir: /docs/sub -> /archive/sub
-            UsbFileManager.createDirectory(dev, part, "/docs/sub")
+            UsbFileManager.createDirectory(dev, part, "/docs/sub", log)
             UsbFileManager.importFile(dev, part, "/docs/sub/note.txt", ByteArrayImageSource("note.txt", "halo".toByteArray()))
-            UsbFileManager.renamePath(dev, part, "/docs/sub", "/archive/sub")
+            UsbFileManager.renamePath(dev, part, "/docs/sub", "/archive/sub", log)
             assertTrue(UsbFileManager.listDirectory(dev, part, "/archive/sub").entries.any { it.name.equals("note.txt", ignoreCase = true) })
 
             // 10. moving a directory into itself must fail
@@ -144,7 +145,7 @@ class FsManagerTest {
             assertTrue("Expected self-move error in $imgName", selfMoveFailed)
 
             // 11. internal USB -> USB file copy & byte-for-byte verify
-            UsbFileManager.copyFile(dev, part, "/archive/moved.bin", "/docs/copied.bin")
+            UsbFileManager.copyFile(dev, part, "/archive/moved.bin", "/docs/copied.bin", log)
             val copiedOut = ByteArrayOutputStream()
             UsbFileManager.exportFile(dev, part, "/docs/copied.bin", copiedOut)
             assertArrayEquals("Copied payload mismatch in $imgName", payload, copiedOut.toByteArray())

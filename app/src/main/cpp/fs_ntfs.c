@@ -518,70 +518,111 @@ int rufus_ntfs_rename(RufusBlockContext *ctx, const char *old_path, const char *
     ntfs_volume *vol = ntfs_open_vol(ctx, false);
     if (!vol) return -2;
 
-    bool same_parent = (strcmp(old_parent_path, new_parent_path) == 0);
+    /*
+     * Follow upstream ntfs-3g's two-phase rename lifecycle:
+     *   Phase 1: look up source inode, close old_parent, open new_parent + ni,
+     *            call ntfs_link(), then close both ni and new_parent so both the
+     *            MFT record and destination $I30 index are flushed cleanly with
+     *            no aliasing between open parent inodes.
+     *   Phase 2: re-open old_parent + ni, then call ntfs_delete() to remove the
+     *            old entry.
+     */
     ntfs_inode *old_parent = ntfs_resolve_path(vol, old_parent_path, false);
     if (!old_parent) { ntfs_close_vol(vol); return -3; }
 
-    ntfs_inode *new_parent = same_parent ? old_parent : ntfs_resolve_path(vol, new_parent_path, false);
-    if (!new_parent) {
-        ntfs_inode_close(old_parent);
-        ntfs_close_vol(vol);
-        return -3;
-    }
-
     u64 old_mref = ntfs_inode_lookup_by_name(old_parent, old_uname, old_ulen);
-    if (old_mref == (u64)-1) {
-        if (!same_parent) ntfs_inode_close(new_parent);
-        ntfs_inode_close(old_parent);
-        ntfs_close_vol(vol);
-        return -3;
-    }
-    if (MREF(old_mref) < FILE_first_user) {
-        if (!same_parent) ntfs_inode_close(new_parent);
-        ntfs_inode_close(old_parent);
-        ntfs_close_vol(vol);
-        return -5;
-    }
+    ntfs_inode_close(old_parent);
+    if (old_mref == (u64)-1) { ntfs_close_vol(vol); return -3; }
+    if (MREF(old_mref) < FILE_first_user) { ntfs_close_vol(vol); return -5; }
+
+    ntfs_inode *new_parent = ntfs_resolve_path(vol, new_parent_path, false);
+    if (!new_parent) { ntfs_close_vol(vol); return -3; }
 
     u64 existing_mref = ntfs_inode_lookup_by_name(new_parent, new_uname, new_ulen);
     if (existing_mref != (u64)-1) {
-        if (!same_parent) ntfs_inode_close(new_parent);
-        ntfs_inode_close(old_parent);
+        ntfs_inode_close(new_parent);
         ntfs_close_vol(vol);
         return -4; /* destination already exists */
     }
 
     ntfs_inode *ni = ntfs_inode_open(vol, MREF(old_mref));
     if (!ni) {
-        if (!same_parent) ntfs_inode_close(new_parent);
-        ntfs_inode_close(old_parent);
+        ntfs_inode_close(new_parent);
         ntfs_close_vol(vol);
         return -5;
     }
 
     if (ntfs_link(ni, new_parent, new_uname, (u8)new_ulen) != 0) {
-        char msg[256];
-        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: ntfs_link gagal saat rename (errno=%d).", errno);
+        int err = errno;
+        char msg[384];
+        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: ntfs_link '%.80s' -> '%.80s' gagal (errno=%d: %.80s).",
+                 old_clean, new_clean, err, strerror(err));
         rufus_block_log(ctx, msg);
         ntfs_inode_close(ni);
-        if (!same_parent) ntfs_inode_close(new_parent);
-        ntfs_inode_close(old_parent);
+        ntfs_inode_close(new_parent);
+        ntfs_close_vol(vol);
+        return -6;
+    }
+    int c1 = ntfs_inode_close(ni);
+    int c2 = ntfs_inode_close(new_parent);
+    if (c1 != 0 || c2 != 0) {
+        int err = errno;
+        char msg[256];
+        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: flush setelah ntfs_link gagal (c1=%d c2=%d errno=%d).",
+                 c1, c2, err);
+        rufus_block_log(ctx, msg);
         ntfs_close_vol(vol);
         return -6;
     }
 
+    /* Phase 2: remove old link */
+    old_parent = ntfs_resolve_path(vol, old_parent_path, false);
+    if (!old_parent) {
+        rufus_block_log(ctx, "FS(NTFS) ERR: gagal membuka ulang folder asal setelah ntfs_link.");
+        ntfs_close_vol(vol);
+        return -7;
+    }
+    old_mref = ntfs_inode_lookup_by_name(old_parent, old_uname, old_ulen);
+    if (old_mref == (u64)-1) {
+        rufus_block_log(ctx, "FS(NTFS) ERR: entri lama tidak ditemukan setelah ntfs_link.");
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -7;
+    }
+    ni = ntfs_inode_open(vol, MREF(old_mref));
+    if (!ni) {
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -7;
+    }
+
     /* ntfs_delete always closes both ni and old_parent (whether it succeeds or fails). */
     int drc = ntfs_delete(vol, NULL, ni, old_parent, old_uname, (u8)old_ulen);
-    if (!same_parent) {
-        ntfs_inode_close(new_parent);
-    }
     if (drc != 0) {
-        char msg[256];
-        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: ntfs_delete nama lama gagal saat rename (errno=%d).", errno);
+        int err = errno;
+        char msg[384];
+        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: ntfs_delete '%.80s' gagal saat rename (errno=%d: %.80s).",
+                 old_clean, err, strerror(err));
         rufus_block_log(ctx, msg);
+        /* Best-effort rollback of the new link */
+        if (!ctx->io_failed) {
+            ntfs_inode *rb_parent = ntfs_resolve_path(vol, new_parent_path, false);
+            if (rb_parent) {
+                u64 rb_mref = ntfs_inode_lookup_by_name(rb_parent, new_uname, new_ulen);
+                ntfs_inode *rb_ni = (rb_mref != (u64)-1) ? ntfs_inode_open(vol, MREF(rb_mref)) : NULL;
+                if (rb_ni) {
+                    (void)ntfs_delete(vol, NULL, rb_ni, rb_parent, new_uname, (u8)new_ulen);
+                } else {
+                    ntfs_inode_close(rb_parent);
+                }
+            }
+        }
+        ntfs_close_vol(vol);
+        return -7;
     }
+
     ntfs_close_vol(vol);
-    return (drc == 0) ? 0 : -6;
+    return 0;
 }
 
 int rufus_ntfs_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path,
