@@ -16,8 +16,8 @@ import urllib.request
 
 NTFS3G_VERSION = "2022.10.3"
 TARBALL_URLS = [
-    f"https://github.com/tuxera/ntfs-3g/archive/refs/tags/{NTFS3G_VERSION}.tar.gz",
     f"https://tuxera.com/opensource/ntfs-3g_ntfsprogs-{NTFS3G_VERSION}.tgz",
+    f"https://github.com/tuxera/ntfs-3g/archive/refs/tags/{NTFS3G_VERSION}.tar.gz",
 ]
 
 MKNTFS_FILES = ["mkntfs.c", "attrdef.c", "boot.c", "sd.c", "utils.c"]
@@ -36,7 +36,7 @@ CONFIGURE_COMMON_FLAGS = [
     "--disable-nfconv",
     "--disable-ldconfig",
     "--disable-mtab",
-    "--without-fuse",
+    "--with-fuse=internal",
     "--without-uuid",
     "--without-hd",
 ]
@@ -75,7 +75,7 @@ def ensure_source(cache_dir, dst_src_dir):
             try:
                 print(f"Downloading {url}...", flush=True)
                 req = urllib.request.Request(url, headers={"User-Agent": "RufusDroid-CI"})
-                with urllib.request.urlopen(req, timeout=120) as r, open(tar_path, "wb") as f:
+                with urllib.request.urlopen(req, timeout=45) as r, open(tar_path, "wb") as f:
                     shutil.copyfileobj(r, f)
                 last_err = None
                 break
@@ -99,8 +99,11 @@ def ensure_source(cache_dir, dst_src_dir):
         raise RuntimeError(f"Unexpected archive layout: {subdirs}")
     extracted = os.path.join(extract_tmp, subdirs[0])
 
-    if not os.path.isfile(os.path.join(extracted, "configure")):
+    cfg_script = os.path.join(extracted, "configure")
+    if not os.path.isfile(cfg_script):
         run(["sh", "autogen.sh"], cwd=extracted)
+    if os.path.isfile(cfg_script):
+        os.chmod(cfg_script, 0o755)
 
     if os.path.exists(dst_src_dir):
         shutil.rmtree(dst_src_dir)
@@ -284,6 +287,7 @@ def prepare_patched_ntfsprogs(src_dir, out_dir):
     # Patch utils.c
     ut_path = os.path.join(out_dir, "utils.c")
     ut = open(ut_path, "r", encoding="utf-8", errors="replace").read()
+    ut = re.sub(r"\bntfs_device_default_io_ops\b", "rufus_ntfs_io_ops", ut)
     ut = re.sub(r"(?<!\.)(?<!->)\bstat\s*\(", "rufus_mkntfs_stat(", ut)
     ut = re.sub(r"\bntfs_check_if_mounted\s*\(", "rufus_check_if_mounted(", ut)
     ut = re.sub(r"\bexit\s*\(", "rufus_mkntfs_exit(", ut)
@@ -328,7 +332,7 @@ def build_android_abi(src_dir, build_root, out_abi_dir, abi, api_level=26):
         "AR": ar,
         "RANLIB": ranlib,
         "STRIP": strip,
-        "CFLAGS": "-fPIC -O2 -D_FILE_OFFSET_BITS=64",
+        "CFLAGS": "-fPIC -O2 -D_FILE_OFFSET_BITS=64 -Wno-error=incompatible-function-pointer-types",
         "ac_cv_func_malloc_0_nonnull": "yes",
         "ac_cv_func_realloc_0_nonnull": "yes",
     })
@@ -359,7 +363,7 @@ def build_host(src_dir, build_root, prebuilt_host_dir, patched_dir, cpp_dir, hos
             shutil.rmtree(bdir)
         os.makedirs(bdir, exist_ok=True)
         env = os.environ.copy()
-        env.update({"CFLAGS": "-fPIC -O2 -D_FILE_OFFSET_BITS=64"})
+        env.update({"CFLAGS": "-fPIC -O2 -D_FILE_OFFSET_BITS=64 -Wno-error=incompatible-function-pointer-types"})
         run([os.path.join(src_dir, "configure")] + CONFIGURE_COMMON_FLAGS, cwd=bdir, env=env)
         run(["make", "-C", "libntfs-3g", f"-j{os.cpu_count() or 2}"], cwd=bdir, env=env)
         built_lib = os.path.join(bdir, "libntfs-3g", ".libs", "libntfs-3g.a")

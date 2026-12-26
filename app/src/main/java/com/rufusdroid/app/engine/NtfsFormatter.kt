@@ -34,7 +34,7 @@ object NtfsFormatter {
         }
 
         val clusterBytes = if (requestedClusterBytes <= 0) {
-            0
+            4096 // Standard Windows 10/11 default (supports volumes up to 16 TiB)
         } else {
             val clamped = requestedClusterBytes.coerceIn(SECTOR_SIZE, 64 * 1024)
             highestPowerOfTwo(clamped)
