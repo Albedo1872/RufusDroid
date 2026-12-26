@@ -71,16 +71,18 @@ android {
     testOptions {
         unitTests.all { test ->
             test.testLogging {
-                events("failed")
+                events("started", "passed", "failed")
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
                 showExceptions = true
                 showCauses = true
                 showStackTraces = true
+                showStandardStreams = true
             }
             val hostNativeDir = System.getenv("RUFUS_HOST_NATIVE_DIR")
             if (!hostNativeDir.isNullOrBlank()) {
                 test.systemProperty("java.library.path", hostNativeDir)
                 test.environment("LD_LIBRARY_PATH", hostNativeDir)
+                test.jvmArgs("-Xcheck:jni", "-XX:ErrorFile=${project.projectDir}/hs_err_pid%p.log")
             }
         }
     }

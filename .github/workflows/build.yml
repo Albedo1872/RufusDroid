@@ -69,7 +69,28 @@ jobs:
           RUFUS_DUMP_TEST_IMAGES_DIR: ${{ runner.temp }}/rufus-fs-test
           RUFUS_HOST_NATIVE_DIR: ${{ runner.temp }}/native-host
           RUFUS_REQUIRE_NATIVE: "true"
-        run: gradle testDebugUnitTest --stacktrace
+        run: |
+          set +e
+          gradle testDebugUnitTest --stacktrace
+          RC=$?
+          if [ "$RC" -ne 0 ]; then
+            for f in app/hs_err_pid*.log hs_err_pid*.log; do
+              if [ -f "$f" ]; then
+                echo "=== $f (first 140 lines) ==="
+                head -n 140 "$f"
+                if command -v addr2line >/dev/null 2>&1; then
+                  echo "=== addr2line (librufusdroid_native.so) ==="
+                  grep -oE 'librufusdroid_native\.so\+0x[0-9a-fA-F]+' "$f" | sort -u | while read -r hit; do
+                    off="${hit#*+}"
+                    echo -n "$hit -> "
+                    addr2line -f -i -e "${RUFUS_HOST_NATIVE_DIR}/librufusdroid_native.so" "$off" | tr '\n' ' '
+                    echo
+                  done
+                fi
+              fi
+            done
+          fi
+          exit "$RC"
 
       - name: Verify formatted & Ventoy images (fsck, ntfsfix, sgdisk, Ventoy2Disk)
         run: python3 scripts/verify_images.py "${{ runner.temp }}/rufus-fs-test" "${{ runner.temp }}/ventoy-cache"
@@ -92,5 +113,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
-          path: app/build/reports/tests/
+          path: |
+            app/build/reports/tests/
+            app/hs_err_pid*.log
           if-no-files-found: ignore

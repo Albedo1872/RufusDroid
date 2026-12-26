@@ -18,8 +18,15 @@
 #include "logging.h"
 
 static pthread_mutex_t g_mkntfs_mutex = PTHREAD_MUTEX_INITIALIZER;
+static RufusBlockContext g_ctx;
 static jmp_buf g_exit_jmp;
 static volatile int g_exit_active = 0;
+
+#ifdef __ANDROID__
+#define HOST_TRACE(fmt, ...) ((void)0)
+#else
+#define HOST_TRACE(fmt, ...) do { fprintf(stderr, "[ntfs_jni] " fmt "\n", ##__VA_ARGS__); fflush(stderr); } while (0)
+#endif
 
 void rufus_mkntfs_exit(int code) {
     if (g_exit_active) {
@@ -97,11 +104,13 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
 
     pthread_mutex_lock(&g_mkntfs_mutex);
 
-    RufusBlockContext ctx;
-    if (rufus_block_ctx_init(&ctx, env, callback, (int32_t)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount) != 0) {
+    HOST_TRACE("enter bs=%d start=%" PRId64 " count=%" PRId64 " cluster=%d", (int)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount, (int)clusterSizeBytes);
+    if (rufus_block_ctx_init(&g_ctx, env, callback, (int32_t)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount) != 0) {
+        HOST_TRACE("ctx_init failed");
         pthread_mutex_unlock(&g_mkntfs_mutex);
         return -10;
     }
+    HOST_TRACE("ctx_init ok");
 
     char sector_arg[32];
     char start_arg[32];
@@ -149,8 +158,8 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
     argv[argc++] = count_arg;
     argv[argc] = NULL;
 
-    rufus_block_set_active(&ctx);
-    rufus_block_progress(&ctx, 0.03f, "Menjalankan mkntfs (ntfs-3g)...");
+    rufus_block_set_active(&g_ctx);
+    rufus_block_progress(&g_ctx, 0.03f, "Menjalankan mkntfs (ntfs-3g)...");
 
     /* Configure ntfs-3g logging to route into RufusDroid Live Log */
     ntfs_log_set_handler(rufus_ntfs_log_handler);
@@ -177,25 +186,28 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
     optind = 1;
 #endif
 
+    HOST_TRACE("calling rufus_mkntfs_main argc=%d label='%s'", argc, label_arg);
     g_exit_active = 1;
     int jmp_rc = setjmp(g_exit_jmp);
-    int rc;
+    volatile int rc = -1;
     if (jmp_rc == 0) {
         rc = rufus_mkntfs_main(argc, argv);
     } else {
         rc = (jmp_rc == 1000) ? 0 : jmp_rc;
     }
     g_exit_active = 0;
+    HOST_TRACE("rufus_mkntfs_main returned rc=%d jmp_rc=%d cancelled=%d", (int)rc, jmp_rc, (int)g_ctx.cancelled);
 
-    if (ctx.cancelled) {
+    if (g_ctx.cancelled) {
         rc = -99;
     } else if (rc == 0) {
-        rufus_block_progress(&ctx, 0.96f, "Format NTFS selesai.");
+        rufus_block_progress(&g_ctx, 0.96f, "Format NTFS selesai.");
     }
 
     ntfs_log_set_handler(ntfs_log_handler_null);
     rufus_block_set_active(NULL);
-    rufus_block_ctx_destroy(&ctx);
+    rufus_block_ctx_destroy(&g_ctx);
+    HOST_TRACE("exit rc=%d", (int)rc);
     pthread_mutex_unlock(&g_mkntfs_mutex);
     return (jint)rc;
 }

@@ -418,7 +418,7 @@ def build_host(src_dir, build_root, prebuilt_host_dir, patched_dir, cpp_dir, hos
     ] + [os.path.join(patched_dir, f) for f in MKNTFS_FILES]
 
     cmd = (
-        ["gcc", "-shared", "-fPIC", "-O2", "-std=gnu11", "-DHAVE_CONFIG_H", "-D_FILE_OFFSET_BITS=64",
+        ["gcc", "-shared", "-fPIC", "-g", "-O1", "-fno-omit-frame-pointer", "-std=gnu11", "-DHAVE_CONFIG_H", "-D_FILE_OFFSET_BITS=64",
          "-Wno-pointer-sign", "-Wno-sign-compare", "-Wno-deprecated-declarations", "-Wno-format-security",
          "-Wno-address-of-packed-member", "-Wno-discarded-qualifiers",
          "-Wno-error=incompatible-pointer-types", "-Wno-error=implicit-function-declaration", "-Wno-error=int-conversion",
