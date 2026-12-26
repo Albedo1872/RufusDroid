@@ -260,6 +260,10 @@ private fun guideFor(topic: HelpTopic): HelpGuide = when (topic) {
                 "Mengunduh file ISO langsung ke partisi Ventoy lewat URL langsung, katalog situs resmi, atau browser mini tanpa memakan penyimpanan HP. Mendukung retry & resume otomatis."
             ),
             HelpOption(
+                "Persistence Wizard (.dat)",
+                "Membuat file citra persistensi ext4 (.dat) di folder /persistence/ dengan preset distro (Ubuntu, Debian/Kali + /persistence.conf, MX Linux, atau kustom) dan otomatis menautkannya ke ISO di /ventoy/ventoy.json tanpa menghapus konfigurasi lain. Memformat menggunakan cache sparse 4 KB sehingga hemat memori HP; pada FAT32 ukuran maksimal 4095 MB."
+            ),
+            HelpOption(
                 "Konfigurasi / Kelola /ventoy / Buka Partisi ISO",
                 "Konfigurasi membuat ventoy.json dan dapat menyimpannya langsung ke folder /ventoy di USB. Kelola /ventoy dan Buka Partisi ISO langsung membuka folder tersebut di tab File."
             )

@@ -36,6 +36,9 @@ import com.rufusdroid.app.engine.UsbFileManager
 import com.rufusdroid.app.engine.UsbFsEntry
 import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
+import com.rufusdroid.app.engine.VentoyPersistenceEngine
+import com.rufusdroid.app.engine.VentoyPersistenceJson
+import com.rufusdroid.app.engine.VentoyPersistenceRequest
 import com.rufusdroid.app.provider.UsbFileProvider
 import com.rufusdroid.app.service.FlashService
 import com.rufusdroid.app.service.FlashStateHolder
@@ -45,6 +48,7 @@ import com.rufusdroid.app.ui.FsClipboard
 import com.rufusdroid.app.ui.FsClipboardMode
 import com.rufusdroid.app.ui.PendingActionType
 import com.rufusdroid.app.ui.RufusDroidScreen
+import com.rufusdroid.app.ui.VentoyPersistenceUiState
 import com.rufusdroid.app.usb.UsbDriveInfo
 import com.rufusdroid.app.usb.UsbDriveManager
 import com.rufusdroid.app.usb.UsbProbeState
@@ -66,6 +70,7 @@ class MainActivity : ComponentActivity() {
     private var fsJob: Job? = null
     private var fsLastDeviceId: Int? = null
     private var fsPendingTarget: Pair<Long, String>? = null // (partStartLba, dirPath)
+    private var ventoyPersistState by mutableStateOf(VentoyPersistenceUiState())
     private var themeModeState by mutableStateOf(ThemeMode.SYSTEM)
 
     private val probeMutex = Mutex()
@@ -285,6 +290,30 @@ class MainActivity : ComponentActivity() {
                     onSaveVentoyConfigToUsb = { drive, info, json -> runSaveVentoyConfigToUsb(drive, info, json) },
                     onOpenVentoyFolder = { _, info, path ->
                         fsPendingTarget = Pair(info.part1StartLba, path)
+                    },
+                    ventoyPersistState = ventoyPersistState,
+                    onScanVentoyPersistence = { drive, info -> runScanVentoyPersistence(drive, info) },
+                    onCreateVentoyPersistence = { drive, info, req, highSpeed ->
+                        lifecycleScope.launch {
+                            fsJob?.let { if (it.isActive) it.join() }
+                            val part = VentoyPersistenceEngine.buildFallbackPartition(info)
+                            FlashService.startVentoyCreatePersistence(this@MainActivity, drive.deviceId, part, req, highSpeed)
+                        }
+                    },
+                    onRelinkVentoyPersistence = { drive, info, backend, oldImg, newImg, autosel ->
+                        runVentoyPersistenceMutation(drive, info, "Gagal menautkan ulang '$backend'.") { scsi, p1 ->
+                            VentoyPersistenceEngine.relinkDat(scsi, p1, backend, oldImg, newImg, autosel, FlashStateHolder::log)
+                        }
+                    },
+                    onUnlinkVentoyPersistence = { drive, info, backend, img ->
+                        runVentoyPersistenceMutation(drive, info, "Gagal melepas tautan '$backend'.") { scsi, p1 ->
+                            VentoyPersistenceEngine.unlinkDat(scsi, p1, backend, img, FlashStateHolder::log)
+                        }
+                    },
+                    onDeleteVentoyPersistence = { drive, info, backend ->
+                        runVentoyPersistenceMutation(drive, info, "Gagal menghapus '$backend'.") { scsi, p1 ->
+                            VentoyPersistenceEngine.deleteDatFile(scsi, p1, backend, FlashStateHolder::log)
+                        }
                     },
                     onCancelOperation = { FlashService.cancel(this) }
                 )
@@ -740,6 +769,61 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun runScanVentoyPersistence(drive: UsbDriveInfo, info: VentoyDiskInfo) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        ventoyPersistState = ventoyPersistState.copy(isLoading = true, error = null)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
+                        val p1 = VentoyPersistenceEngine.resolvePartition(scsi, info)
+                        val result = VentoyPersistenceEngine.scan(scsi, p1, FlashStateHolder::log)
+                        ventoyPersistState = VentoyPersistenceUiState(isLoading = false, scan = result, error = null)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Gagal memindai partisi Ventoy."
+                    FlashStateHolder.log("PERSIST ERR: $msg")
+                    ventoyPersistState = ventoyPersistState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
+    private fun runVentoyPersistenceMutation(
+        drive: UsbDriveInfo,
+        info: VentoyDiskInfo,
+        fallbackErr: String,
+        action: suspend (com.rufusdroid.app.usb.RawBlockDevice, UsbPartitionInfo) -> Unit
+    ) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        ventoyPersistState = ventoyPersistState.copy(isLoading = true, error = null)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
+                        val p1 = VentoyPersistenceEngine.resolvePartition(scsi, info)
+                        action(scsi, p1)
+                        val result = VentoyPersistenceEngine.scan(scsi, p1, FlashStateHolder::log)
+                        ventoyPersistState = VentoyPersistenceUiState(isLoading = false, scan = result, error = null)
+                    }
+                    FlashStateHolder.notifyFsChanged()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: fallbackErr
+                    FlashStateHolder.log("PERSIST ERR: $msg")
+                    ventoyPersistState = ventoyPersistState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
     private fun runSaveVentoyConfigToUsb(drive: UsbDriveInfo, info: VentoyDiskInfo, jsonContent: String) {
         if (FlashStateHolder.state.value.isActive) return
         fsJob?.cancel()
@@ -748,24 +832,12 @@ class MainActivity : ComponentActivity() {
             probeMutex.withLock {
                 if (FlashStateHolder.state.value.isActive) return@withLock
                 try {
-                    val bytes = jsonContent.toByteArray(Charsets.UTF_8)
-                    val memSrc = object : ImageSource {
-                        override val displayName: String = "ventoy.json"
-                        override val sizeBytes: Long = bytes.size.toLong()
-                        override fun readAt(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
-                            if (position >= sizeBytes) return -1
-                            val n = minOf(length, bytes.size - position.toInt())
-                            bytes.copyInto(buffer, offset, position.toInt(), position.toInt() + n)
-                            return n
-                        }
-                        override fun close() {}
-                    }
                     driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
-                        val parts = PartitionScanner.scan(scsi)
-                        val p1 = parts.firstOrNull { it.startLba == info.part1StartLba && it.isSupported }
-                            ?: throw java.io.IOException("Partisi utama Ventoy tidak ditemukan atau filesystem tidak didukung.")
-                        UsbFileManager.createDirectory(scsi, p1, "/ventoy", FlashStateHolder::log)
-                        UsbFileManager.importFile(scsi, p1, "/ventoy/ventoy.json", memSrc, FlashStateHolder::log)
+                        val p1 = VentoyPersistenceEngine.resolvePartition(scsi, info)
+                        val existing = VentoyPersistenceEngine.readVentoyJson(scsi, p1, FlashStateHolder::log)
+                        val merged = VentoyPersistenceJson.mergeControl(existing, jsonContent)
+                        val bytes = merged.toByteArray(Charsets.UTF_8)
+                        VentoyPersistenceEngine.writeVentoyJson(scsi, p1, merged, FlashStateHolder::log)
                         FlashStateHolder.log("VENTOY: /ventoy/ventoy.json (${bytes.size} byte) berhasil disimpan langsung ke USB (${p1.fsLabel}).")
                         FlashStateHolder.updateState {
                             it.copy(

@@ -100,6 +100,7 @@ fun VentoyTab(
     onSaveConfigToUsb: ((String) -> Unit)? = null,
     onOpenVentoyFolder: ((String) -> Unit)? = null,
     onDownloadToVentoy: (() -> Unit)? = null,
+    onOpenPersistenceWizard: (() -> Unit)? = null,
     onCancelOperation: () -> Unit
 ) {
     var schemeExpanded by remember { mutableStateOf(false) }
@@ -395,6 +396,15 @@ fun VentoyTab(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Unduh ISO ke USB (Internet)")
+                            }
+                        }
+                        if (onOpenPersistenceWizard != null) {
+                            OutlinedButton(
+                                onClick = onOpenPersistenceWizard,
+                                enabled = canRun,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Persistence Wizard (.dat)")
                             }
                         }
                     }

@@ -23,6 +23,7 @@ import com.rufusdroid.app.engine.FlashPhase
 import com.rufusdroid.app.engine.FormatOperation
 import com.rufusdroid.app.engine.FormatRequest
 import com.rufusdroid.app.engine.Formatters
+import com.rufusdroid.app.engine.PartitionScanner
 import com.rufusdroid.app.engine.PartitionScheme
 import com.rufusdroid.app.engine.PersistencePreset
 import com.rufusdroid.app.engine.PersistenceRequest
@@ -32,6 +33,9 @@ import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
 import com.rufusdroid.app.engine.VentoyDetector
 import com.rufusdroid.app.engine.VentoyInstaller
 import com.rufusdroid.app.engine.VentoyOperation
+import com.rufusdroid.app.engine.VentoyPersistPhase
+import com.rufusdroid.app.engine.VentoyPersistenceEngine
+import com.rufusdroid.app.engine.VentoyPersistenceRequest
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
 import com.rufusdroid.app.engine.DownloadRequest
@@ -72,6 +76,7 @@ class FlashService : Service() {
         const val ACTION_FS_EXPORT = "com.rufusdroid.app.action.FS_EXPORT"
         const val ACTION_FS_DOWNLOAD = "com.rufusdroid.app.action.FS_DOWNLOAD"
         const val ACTION_FS_COPY_INTERNAL = "com.rufusdroid.app.action.FS_COPY_INTERNAL"
+        const val ACTION_VENTOY_CREATE_PERSIST = "com.rufusdroid.app.action.VENTOY_CREATE_PERSIST"
         const val ACTION_CANCEL = "com.rufusdroid.app.action.CANCEL_FLASH"
 
         const val EXTRA_DEVICE_ID = "extra_device_id"
@@ -116,6 +121,13 @@ class FlashService : Service() {
         const val EXTRA_FS_SRC_IS_DIRS = "extra_fs_src_is_dirs"
         const val EXTRA_FS_SRC_SIZES = "extra_fs_src_sizes"
         const val EXTRA_FS_DEST_DIR = "extra_fs_dest_dir"
+        const val EXTRA_VP_FILE_NAME = "extra_vp_file_name"
+        const val EXTRA_VP_SIZE_BYTES = "extra_vp_size_bytes"
+        const val EXTRA_VP_LABEL = "extra_vp_label"
+        const val EXTRA_VP_CONF = "extra_vp_conf"
+        const val EXTRA_VP_IMAGE_PATH = "extra_vp_image_path"
+        const val EXTRA_VP_OVERWRITE = "extra_vp_overwrite"
+        const val EXTRA_VP_AUTOSEL = "extra_vp_autosel"
 
         fun startFlash(
             context: Context,
@@ -315,6 +327,32 @@ class FlashService : Service() {
                 putExtra(EXTRA_FS_SRC_IS_DIRS, BooleanArray(entries.size) { entries[it].isDirectory })
                 putExtra(EXTRA_FS_SRC_SIZES, LongArray(entries.size) { entries[it].sizeBytes })
                 putExtra(EXTRA_FS_DEST_DIR, destDirPath)
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startVentoyCreatePersistence(
+            context: Context,
+            deviceId: Int,
+            partition: UsbPartitionInfo,
+            request: VentoyPersistenceRequest,
+            highSpeed: Boolean
+        ) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_VENTOY_CREATE_PERSIST
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_FS_TYPE, partition.fsType.code)
+                putExtra(EXTRA_FS_LABEL, partition.fsLabel)
+                putExtra(EXTRA_FS_START_LBA, partition.startLba)
+                putExtra(EXTRA_FS_SECTOR_COUNT, partition.sectorCount)
+                putExtra(EXTRA_VP_FILE_NAME, request.fileName)
+                putExtra(EXTRA_VP_SIZE_BYTES, request.sizeBytes)
+                putExtra(EXTRA_VP_LABEL, request.volumeLabel)
+                putExtra(EXTRA_VP_CONF, request.createPersistenceConf)
+                putExtra(EXTRA_VP_IMAGE_PATH, request.imagePath ?: "")
+                putExtra(EXTRA_VP_OVERWRITE, request.overwriteExisting)
+                putExtra(EXTRA_VP_AUTOSEL, request.autoSelect)
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -543,6 +581,41 @@ class FlashService : Service() {
                 val part = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
                 startForegroundWithNotification("Menyiapkan penyalinan di USB...", 0, indeterminate = true)
                 beginFsCopyInternal(deviceId, part, srcDir, names, isDirs, sizes, destDir, highSpeed)
+            }
+            ACTION_VENTOY_CREATE_PERSIST -> {
+                if (activeJob?.isActive == true) {
+                    FlashStateHolder.log("SERVICE: Proses USB lain masih berjalan.")
+                    return START_NOT_STICKY
+                }
+                val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, -1)
+                val fsType = UsbFsType.fromCode(intent.getIntExtra(EXTRA_FS_TYPE, 0))
+                val fsLabel = intent.getStringExtra(EXTRA_FS_LABEL) ?: fsType.label
+                val startLba = intent.getLongExtra(EXTRA_FS_START_LBA, -1L)
+                val sectorCount = intent.getLongExtra(EXTRA_FS_SECTOR_COUNT, 0L)
+                val fileName = intent.getStringExtra(EXTRA_VP_FILE_NAME) ?: ""
+                val sizeBytes = intent.getLongExtra(EXTRA_VP_SIZE_BYTES, 0L)
+                val label = intent.getStringExtra(EXTRA_VP_LABEL) ?: "persistence"
+                val createConf = intent.getBooleanExtra(EXTRA_VP_CONF, false)
+                val imagePath = intent.getStringExtra(EXTRA_VP_IMAGE_PATH)?.takeIf { it.isNotBlank() }
+                val overwrite = intent.getBooleanExtra(EXTRA_VP_OVERWRITE, false)
+                val autoSelect = intent.getBooleanExtra(EXTRA_VP_AUTOSEL, true)
+                val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
+                if (deviceId == -1 || startLba < 0L || sectorCount <= 0L || fileName.isBlank() || sizeBytes <= 0L) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val fallbackPart = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
+                val req = VentoyPersistenceRequest(
+                    fileName = fileName,
+                    sizeBytes = sizeBytes,
+                    volumeLabel = label,
+                    createPersistenceConf = createConf,
+                    imagePath = imagePath,
+                    overwriteExisting = overwrite,
+                    autoSelect = autoSelect
+                )
+                startForegroundWithNotification("Menyiapkan file persistensi Ventoy...", 0, indeterminate = true)
+                beginVentoyCreatePersistence(deviceId, fallbackPart, req, highSpeed)
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
@@ -1405,6 +1478,138 @@ class FlashService : Service() {
             FlashStateHolder.notifyFsChanged()
             FlashStateHolder.log("FS: Selesai salin internal $labelPart ($summary)")
             notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Salin selesai: $labelPart", 100, false, false))
+        }
+    }
+
+    private fun beginVentoyCreatePersistence(
+        deviceId: Int,
+        fallbackPartition: UsbPartitionInfo,
+        request: VentoyPersistenceRequest,
+        highSpeed: Boolean
+    ) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var writeStartNs = startNs
+            var lastNotifNs = startNs - 400_000_000L
+            val displayName = VentoyPersistenceEngine.sanitizeDatFileName(request.fileName)
+
+            FlashStateHolder.updateState {
+                FlashUiState(
+                    status = FlashStatus.PREPARING,
+                    message = "Menyiapkan $displayName (${Formatters.formatBytes(request.sizeBytes)})..."
+                )
+            }
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            val createdPath = driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                val partition = runCatching {
+                    PartitionScanner.scan(botDevice).firstOrNull {
+                        it.startLba == fallbackPartition.startLba && it.isSupported
+                    }
+                }.getOrNull() ?: fallbackPartition
+
+                VentoyPersistenceEngine.createPersistence(
+                    device = botDevice,
+                    partition = partition,
+                    request = request,
+                    cacheDir = cacheDir,
+                    logger = FlashStateHolder::log,
+                    onPhase = { phase, msg ->
+                        when (phase) {
+                            VentoyPersistPhase.FORMATTING_EXT4 -> {
+                                FlashStateHolder.updateState {
+                                    it.copy(
+                                        status = FlashStatus.FORMATTING,
+                                        customFraction = null,
+                                        speedMBps = 0.0,
+                                        etaSeconds = 0L,
+                                        message = msg
+                                    )
+                                }
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification(msg, 0, indeterminate = true)
+                                )
+                            }
+                            VentoyPersistPhase.WRITING_TO_USB -> {
+                                writeStartNs = System.nanoTime()
+                                FlashStateHolder.updateState {
+                                    it.copy(
+                                        status = FlashStatus.WRITING,
+                                        bytesProcessed = 0L,
+                                        totalBytes = request.sizeBytes,
+                                        isoTotalBytes = request.sizeBytes,
+                                        customFraction = null,
+                                        message = msg
+                                    )
+                                }
+                            }
+                            VentoyPersistPhase.UPDATING_JSON -> {
+                                FlashStateHolder.updateState {
+                                    it.copy(
+                                        status = FlashStatus.SYNCING,
+                                        customFraction = 1f,
+                                        speedMBps = 0.0,
+                                        etaSeconds = 0L,
+                                        message = msg
+                                    )
+                                }
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification(msg, 100, indeterminate = true)
+                                )
+                            }
+                        }
+                    },
+                    onWriteProgress = { done ->
+                        val total = request.sizeBytes
+                        val clamped = done.coerceAtMost(total)
+                        val now = System.nanoTime()
+                        val dt = maxOf(0.001, (now - writeStartNs) / 1_000_000_000.0)
+                        val speed = (clamped / (1024.0 * 1024.0)) / dt
+                        val eta = if (speed > 0.01 && total > clamped) {
+                            ((total - clamped) / (speed * 1024.0 * 1024.0)).toLong()
+                        } else 0L
+                        FlashStateHolder.updateState {
+                            it.copy(
+                                status = FlashStatus.WRITING,
+                                bytesProcessed = clamped,
+                                totalBytes = total,
+                                isoTotalBytes = total,
+                                customFraction = null,
+                                speedMBps = speed,
+                                etaSeconds = eta,
+                                message = "Menulis /persistence/$displayName"
+                            )
+                        }
+                        if (now - lastNotifNs >= 500_000_000L) {
+                            val pct = if (total > 0L) ((clamped * 100L) / total).toInt().coerceIn(0, 100) else 0
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Menulis $displayName ($pct%)", pct, false)
+                            )
+                            lastNotifNs = now
+                        }
+                    }
+                )
+            }
+
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val summary = "$createdPath · ${Formatters.formatBytes(request.sizeBytes)} · ${Formatters.formatEta(elapsedSec)}"
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = "File persistensi siap digunakan!",
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.notifyFsChanged()
+            FlashStateHolder.log("PERSIST: Selesai ($summary)")
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Persistensi siap: $displayName", 100, false, false))
         }
     }
 

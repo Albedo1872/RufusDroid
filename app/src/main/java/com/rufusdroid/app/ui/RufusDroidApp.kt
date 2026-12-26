@@ -104,6 +104,7 @@ import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.engine.VentoyConfig
 import com.rufusdroid.app.engine.VentoyDiskInfo
 import com.rufusdroid.app.engine.VentoyOperation
+import com.rufusdroid.app.engine.VentoyPersistenceRequest
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
 import com.rufusdroid.app.engine.DownloadRequest
@@ -169,6 +170,12 @@ fun RufusDroidScreen(
     onFsPasteClipboard: (UsbDriveInfo, UsbPartitionInfo, FsClipboard, String, Boolean) -> Unit,
     onSaveVentoyConfigToUsb: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onOpenVentoyFolder: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
+    ventoyPersistState: VentoyPersistenceUiState,
+    onScanVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo) -> Unit,
+    onCreateVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo, VentoyPersistenceRequest, Boolean) -> Unit,
+    onRelinkVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo, String, String?, String, Boolean) -> Unit,
+    onUnlinkVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo, String, String?) -> Unit,
+    onDeleteVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onCancelOperation: () -> Unit
 ) {
     val context = LocalContext.current
@@ -184,6 +191,7 @@ fun RufusDroidScreen(
     var showAboutDialog by remember { mutableStateOf(false) }
     var activeHelpTopic by remember { mutableStateOf<HelpTopic?>(null) }
     var downloadTarget by remember { mutableStateOf<Pair<UsbPartitionInfo, String>?>(null) }
+    var showPersistenceWizard by remember { mutableStateOf(false) }
     var logExpanded by remember { mutableStateOf(false) }
     val glass = LocalRufusGlass.current
 
@@ -326,7 +334,7 @@ fun RufusDroidScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.3 · Non-Root USB Utility",
+                                "v0.9.4 · Non-Root USB Utility",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -541,6 +549,12 @@ fun RufusDroidScreen(
                             downloadTarget = Pair(p1, "/")
                         }
                     },
+                    onOpenPersistenceWizard = {
+                        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                        if (selectedDrive != null && info != null) {
+                            showPersistenceWizard = true
+                        }
+                    },
                     onCancelOperation = onCancelOperation
                 )
                 2 -> FormatTab(
@@ -728,6 +742,44 @@ fun RufusDroidScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+    }
+
+    LaunchedEffect(showPersistenceWizard, fsRefreshVersion) {
+        if (showPersistenceWizard && !flashState.isActive) {
+            val d = selectedDrive
+            val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+            if (d != null && info != null) {
+                onScanVentoyPersistence(d, info)
+            }
+        }
+    }
+
+    if (showPersistenceWizard) {
+        val d = selectedDrive
+        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+        if (d != null && info != null) {
+            VentoyPersistenceDialog(
+                state = ventoyPersistState,
+                isBusy = flashState.isActive,
+                onRefresh = { onScanVentoyPersistence(d, info) },
+                onCreate = { req ->
+                    showPersistenceWizard = false
+                    onCreateVentoyPersistence(d, info, req, highSpeed)
+                },
+                onRelink = { backend, oldImg, newImg, autosel ->
+                    onRelinkVentoyPersistence(d, info, backend, oldImg, newImg, autosel)
+                },
+                onUnlink = { backend, img ->
+                    onUnlinkVentoyPersistence(d, info, backend, img)
+                },
+                onDelete = { backend ->
+                    onDeleteVentoyPersistence(d, info, backend)
+                },
+                onDismiss = { showPersistenceWizard = false }
+            )
+        } else {
+            showPersistenceWizard = false
+        }
     }
 
     downloadTarget?.let { (part, dirPath) ->

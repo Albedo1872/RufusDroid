@@ -8,12 +8,46 @@ import com.rufusdroid.app.usb.RawBlockDevice
  * Methods return 0 on success and -1 on failure (storing the underlying exception
  * in [lastError]) so Java exceptions never unwind across C code.
  */
-class NativeBlockCallback(
-    private val device: RawBlockDevice,
+class NativeBlockCallback private constructor(
+    private val readFn: (Long, Int, ByteArray) -> Unit,
+    private val writeFn: (Long, Int, ByteArray) -> Unit,
+    private val syncFn: () -> Unit,
     private val isCancelledFn: () -> Boolean,
     private val onLogFn: (String) -> Unit,
     private val onProgressFn: (Float, String) -> Unit
 ) {
+    constructor(
+        device: RawBlockDevice,
+        isCancelledFn: () -> Boolean,
+        onLogFn: (String) -> Unit,
+        onProgressFn: (Float, String) -> Unit
+    ) : this(
+        readFn = { lba, count, buf -> device.readSectors(lba, count, buf, 0) },
+        writeFn = { lba, count, buf -> device.writeSectors(lba, count, buf, 0) },
+        syncFn = { device.syncCache() },
+        isCancelledFn = isCancelledFn,
+        onLogFn = onLogFn,
+        onProgressFn = onProgressFn
+    )
+
+    companion object {
+        fun forVirtualIo(
+            readFn: (Long, Int, ByteArray) -> Unit,
+            writeFn: (Long, Int, ByteArray) -> Unit,
+            syncFn: () -> Unit = {},
+            isCancelledFn: () -> Boolean = { false },
+            onLogFn: (String) -> Unit = {},
+            onProgressFn: (Float, String) -> Unit = { _, _ -> }
+        ): NativeBlockCallback = NativeBlockCallback(
+            readFn = readFn,
+            writeFn = writeFn,
+            syncFn = syncFn,
+            isCancelledFn = isCancelledFn,
+            onLogFn = onLogFn,
+            onProgressFn = onProgressFn
+        )
+    }
+
     @Volatile
     var lastError: Throwable? = null
         private set
@@ -21,7 +55,7 @@ class NativeBlockCallback(
     @Suppress("unused")
     fun readSectors(lba: Long, count: Int, buf: ByteArray): Int {
         return try {
-            device.readSectors(lba, count, buf, 0)
+            readFn(lba, count, buf)
             0
         } catch (t: Throwable) {
             lastError = t
@@ -32,7 +66,7 @@ class NativeBlockCallback(
     @Suppress("unused")
     fun writeSectors(lba: Long, count: Int, buf: ByteArray): Int {
         return try {
-            device.writeSectors(lba, count, buf, 0)
+            writeFn(lba, count, buf)
             0
         } catch (t: Throwable) {
             lastError = t
@@ -43,7 +77,7 @@ class NativeBlockCallback(
     @Suppress("unused")
     fun syncCache(): Int {
         return try {
-            device.syncCache()
+            syncFn()
             0
         } catch (t: Throwable) {
             lastError = t
