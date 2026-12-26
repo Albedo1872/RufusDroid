@@ -433,3 +433,109 @@ int rufus_ext4_export(RufusBlockContext *ctx, const char *src_path,
     ext2fs_close_free(&fs);
     return rc;
 }
+
+static bool e4_is_ancestor(ext2_filsys fs, ext2_ino_t maybe_anc, ext2_ino_t node) {
+    ext2_ino_t cur = node;
+    for (int i = 0; i < RUFUS_FS_MAX_DEPTH; i++) {
+        if (cur == maybe_anc) return true;
+        if (cur == EXT2_ROOT_INO || cur == 0) return false;
+        ext2_ino_t parent = 0;
+        if (ext2fs_lookup(fs, cur, "..", 2, NULL, &parent) != 0) return false;
+        if (parent == cur) return false;
+        cur = parent;
+    }
+    return false;
+}
+
+int rufus_ext4_rename(RufusBlockContext *ctx, const char *old_path, const char *new_path) {
+    char old_parent_path[1536], new_parent_path[1536];
+    char old_base[256], new_base[256];
+    if (e4_split_parent(old_path, old_parent_path, sizeof(old_parent_path), old_base, sizeof(old_base)) != 0 ||
+        e4_split_parent(new_path, new_parent_path, sizeof(new_parent_path), new_base, sizeof(new_base)) != 0) {
+        return -1;
+    }
+    if (strcmp(old_base, ".") == 0 || strcmp(old_base, "..") == 0 ||
+        strcmp(new_base, ".") == 0 || strcmp(new_base, "..") == 0) {
+        return -1;
+    }
+    if (strcmp(old_parent_path, new_parent_path) == 0 && strcmp(old_base, new_base) == 0) {
+        return 0;
+    }
+
+    ext2_filsys fs = NULL;
+    int rc = e4_open(ctx, true, &fs);
+    if (rc != 0) return rc;
+
+    ext2_ino_t old_parent_ino = 0, new_parent_ino = 0;
+    if (e4_resolve(fs, old_parent_path, &old_parent_ino) != 0 ||
+        e4_resolve(fs, new_parent_path, &new_parent_ino) != 0) {
+        e4_close(ctx, &fs, false);
+        return -3;
+    }
+
+    ext2_ino_t ino = 0;
+    if (ext2fs_lookup(fs, old_parent_ino, old_base, (int)strlen(old_base), NULL, &ino) != 0) {
+        e4_close(ctx, &fs, false);
+        return -3;
+    }
+    if (ino == EXT2_ROOT_INO) {
+        e4_close(ctx, &fs, false);
+        return -5;
+    }
+
+    ext2_ino_t existing = 0;
+    if (ext2fs_lookup(fs, new_parent_ino, new_base, (int)strlen(new_base), NULL, &existing) == 0) {
+        e4_close(ctx, &fs, false);
+        return -4; /* destination already exists */
+    }
+
+    struct ext2_inode inode;
+    memset(&inode, 0, sizeof(inode));
+    if (ext2fs_read_inode(fs, ino, &inode) != 0) {
+        e4_close(ctx, &fs, false);
+        return -5;
+    }
+    bool is_dir = LINUX_S_ISDIR(inode.i_mode);
+    if (is_dir && old_parent_ino != new_parent_ino && e4_is_ancestor(fs, ino, new_parent_ino)) {
+        e4_close(ctx, &fs, false);
+        return -5; /* cannot move directory into its own subtree */
+    }
+
+    int ft = is_dir ? EXT2_FT_DIR : EXT2_FT_REG_FILE;
+    errcode_t err = ext2fs_link(fs, new_parent_ino, new_base, ino, ft);
+    if (err == EXT2_ET_DIR_NO_SPACE) {
+        if (ext2fs_expand_dir(fs, new_parent_ino) == 0) {
+            err = ext2fs_link(fs, new_parent_ino, new_base, ino, ft);
+        }
+    }
+    if (err) {
+        e4_log_err(ctx, "ext2fs_link(rename)", err);
+        e4_close(ctx, &fs, false);
+        return -6;
+    }
+
+    err = ext2fs_unlink(fs, old_parent_ino, old_base, ino, 0);
+    if (err) {
+        e4_log_err(ctx, "ext2fs_unlink(rename)", err);
+        (void)ext2fs_unlink(fs, new_parent_ino, new_base, ino, 0);
+        e4_close(ctx, &fs, false);
+        return -6;
+    }
+
+    if (is_dir && old_parent_ino != new_parent_ino) {
+        (void)ext2fs_unlink(fs, ino, "..", 0, 0);
+        (void)ext2fs_link(fs, ino, "..", new_parent_ino, EXT2_FT_DIR);
+
+        struct ext2_inode op, np;
+        if (ext2fs_read_inode(fs, old_parent_ino, &op) == 0 && op.i_links_count > 0) {
+            op.i_links_count--;
+            (void)ext2fs_write_inode(fs, old_parent_ino, &op);
+        }
+        if (ext2fs_read_inode(fs, new_parent_ino, &np) == 0) {
+            np.i_links_count++;
+            (void)ext2fs_write_inode(fs, new_parent_ino, &np);
+        }
+    }
+
+    return e4_close(ctx, &fs, true);
+}

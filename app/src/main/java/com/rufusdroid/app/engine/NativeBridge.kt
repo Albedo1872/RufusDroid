@@ -240,6 +240,17 @@ object NativeBridge {
     ): Int
 
     @JvmStatic
+    external fun nativeFsRename(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        oldPath: String,
+        newPath: String,
+        blockCallback: NativeBlockCallback
+    ): Int
+
+    @JvmStatic
     external fun nativeFsDelete(
         fsType: Int,
         blockSize: Int,

@@ -79,6 +79,7 @@ import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.SelectedIsoInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.engine.VentoyConfig
+import com.rufusdroid.app.engine.VentoyDiskInfo
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
@@ -131,9 +132,12 @@ fun RufusDroidScreen(
     onFsSelectPartition: (UsbDriveInfo, UsbPartitionInfo) -> Unit,
     onFsNavigate: (UsbDriveInfo, UsbPartitionInfo, String) -> Unit,
     onFsCreateFolder: (UsbDriveInfo, UsbPartitionInfo, String, String) -> Unit,
-    onFsDeleteEntry: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry) -> Unit,
-    onFsImportFile: (UsbDriveInfo, UsbPartitionInfo, String, Uri, Boolean) -> Unit,
+    onFsRenameEntry: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, String) -> Unit,
+    onFsDeleteEntries: (UsbDriveInfo, UsbPartitionInfo, String, List<UsbFsEntry>) -> Unit,
+    onFsImportFiles: (UsbDriveInfo, UsbPartitionInfo, String, List<Uri>, Boolean) -> Unit,
     onFsExportFile: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, Uri, Boolean) -> Unit,
+    onSaveVentoyConfigToUsb: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
+    onOpenVentoyFolder: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onCancelOperation: () -> Unit
 ) {
     val context = LocalContext.current
@@ -164,12 +168,12 @@ fun RufusDroidScreen(
     var checksumResult by remember { mutableStateOf<ChecksumResult?>(null) }
 
     val fsImportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
         val drive = drives.firstOrNull { it.deviceId == selectedDeviceId }
         val part = fsState.selectedPartition
-        if (uri != null && drive != null && part != null) {
-            onFsImportFile(drive, part, fsState.currentPath, uri, highSpeed)
+        if (uris.isNotEmpty() && drive != null && part != null) {
+            onFsImportFiles(drive, part, fsState.currentPath, uris, highSpeed)
         }
     }
 
@@ -264,7 +268,7 @@ fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "v0.7.1 · Non-Root USB Utility",
+                            "v0.8.0 · Non-Root USB Utility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -382,6 +386,19 @@ fun RufusDroidScreen(
                         pendingJsonToSave = json
                         createJsonLauncher.launch("ventoy.json")
                     },
+                    onSaveConfigToUsb = { json ->
+                        val d = selectedDrive
+                        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                        if (d != null && info != null) onSaveVentoyConfigToUsb(d, info, json)
+                    },
+                    onOpenVentoyFolder = { path ->
+                        val d = selectedDrive
+                        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                        if (d != null && info != null) {
+                            onOpenVentoyFolder(d, info, path)
+                            selectedTab = 3
+                        }
+                    },
                     onCancelOperation = onCancelOperation
                 )
                 2 -> FormatTab(
@@ -412,11 +429,15 @@ fun RufusDroidScreen(
                         val d = selectedDrive; val p = fsState.selectedPartition
                         if (d != null && p != null) onFsCreateFolder(d, p, fsState.currentPath, name)
                     },
-                    onDeleteEntry = { entry ->
+                    onRenameEntry = { entry, newName ->
                         val d = selectedDrive; val p = fsState.selectedPartition
-                        if (d != null && p != null) onFsDeleteEntry(d, p, fsState.currentPath, entry)
+                        if (d != null && p != null) onFsRenameEntry(d, p, fsState.currentPath, entry, newName)
                     },
-                    onImportFile = { fsImportLauncher.launch(arrayOf("*/*")) },
+                    onDeleteEntries = { entries ->
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsDeleteEntries(d, p, fsState.currentPath, entries)
+                    },
+                    onImportFiles = { fsImportLauncher.launch(arrayOf("*/*")) },
                     onExportEntry = { entry ->
                         pendingExportEntry = entry
                         fsExportLauncher.launch(entry.name)

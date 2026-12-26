@@ -80,6 +80,35 @@ object UsbFileManager {
         device.syncCache()
     }
 
+    suspend fun renamePath(
+        device: RawBlockDevice,
+        partition: UsbPartitionInfo,
+        oldPath: String,
+        newPath: String,
+        logger: (String) -> Unit = {}
+    ) {
+        coroutineContext.ensureActive()
+        ensureNative()
+        require(partition.isSupported) { "Filesystem ${partition.fsLabel} belum didukung." }
+
+        val job = coroutineContext[Job]
+        val blkCb = NativeBlockCallback(device, { job?.isActive == false }, logger, { _, _ -> })
+        val rc = NativeBridge.nativeFsRename(
+            fsType = partition.fsType.code,
+            blockSize = device.blockSize,
+            partStartLba = partition.startLba,
+            partSectorCount = partition.sectorCount,
+            oldPath = oldPath,
+            newPath = newPath,
+            blockCallback = blkCb
+        )
+        if (rc == -4) {
+            throw IOException("Nama tujuan '${newPath.substringAfterLast('/')}' sudah ada.")
+        }
+        checkResult(rc, job, blkCb.lastError, "Mengganti nama '$oldPath'")
+        device.syncCache()
+    }
+
     suspend fun deletePath(
         device: RawBlockDevice,
         partition: UsbPartitionInfo,

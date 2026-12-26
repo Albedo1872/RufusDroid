@@ -1,6 +1,7 @@
 package com.rufusdroid.app.ui
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
@@ -24,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,15 +88,25 @@ fun FileManagerTab(
     onNavigate: (String) -> Unit,
     onNavigateUp: () -> Unit,
     onCreateFolder: (String) -> Unit,
-    onDeleteEntry: (UsbFsEntry) -> Unit,
-    onImportFile: () -> Unit,
+    onRenameEntry: (UsbFsEntry, String) -> Unit,
+    onDeleteEntries: (List<UsbFsEntry>) -> Unit,
+    onImportFiles: () -> Unit,
     onExportEntry: (UsbFsEntry) -> Unit
 ) {
     val busy = isServiceBusy || state.isLoading
     var partExpanded by remember { mutableStateOf(false) }
     var showMkdirDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
-    var pendingDelete by remember { mutableStateOf<UsbFsEntry?>(null) }
+    var pendingDeleteList by remember { mutableStateOf<List<UsbFsEntry>>(emptyList()) }
+    var pendingRename by remember { mutableStateOf<UsbFsEntry?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedNames by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    LaunchedEffect(state.selectedPartition?.startLba, state.currentPath, state.entries) {
+        selectionMode = false
+        selectedNames = emptySet()
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Header & Partition Selector Card
@@ -207,7 +222,7 @@ fun FileManagerTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = onImportFile,
+                            onClick = onImportFiles,
                             enabled = !busy,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
@@ -277,6 +292,64 @@ fun FileManagerTab(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
+                        if (state.entries.isNotEmpty() && !selectionMode) {
+                            TextButton(
+                                onClick = {
+                                    selectionMode = true
+                                    selectedNames = emptySet()
+                                },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text("Pilih", fontSize = 12.sp)
+                            }
+                        }
+                    }
+
+                    if (selectionMode) {
+                        val allSelected = selectedNames.size == state.entries.size && state.entries.isNotEmpty()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    selectionMode = false
+                                    selectedNames = emptySet()
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Batal pilih", modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                "${selectedNames.size} dipilih",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    selectedNames = if (allSelected) emptySet() else state.entries.map { it.name }.toSet()
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(if (allSelected) "Batal Semua" else "Semua", fontSize = 12.sp)
+                            }
+                            Button(
+                                onClick = {
+                                    pendingDeleteList = state.entries.filter { it.name in selectedNames }
+                                },
+                                enabled = !busy && selectedNames.isNotEmpty(),
+                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text("Hapus (${selectedNames.size})", fontSize = 12.sp)
+                            }
+                        }
                     }
 
                     if (state.error != null) {
@@ -308,17 +381,32 @@ fun FileManagerTab(
                     } else {
                         Column {
                             state.entries.forEachIndexed { idx, entry ->
+                                val isSelected = entry.name in selectedNames
                                 FsEntryRow(
                                     entry = entry,
                                     enabled = !busy,
-                                    onOpen = {
-                                        if (entry.isDirectory) {
+                                    selectionMode = selectionMode,
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (selectionMode) {
+                                            selectedNames = if (isSelected) selectedNames - entry.name else selectedNames + entry.name
+                                        } else if (entry.isDirectory) {
                                             val next = if (state.currentPath == "/") "/${entry.name}" else "${state.currentPath}/${entry.name}"
                                             onNavigate(next)
                                         }
                                     },
+                                    onLongClick = {
+                                        if (!selectionMode) {
+                                            selectionMode = true
+                                            selectedNames = setOf(entry.name)
+                                        }
+                                    },
+                                    onRename = {
+                                        renameText = entry.name
+                                        pendingRename = entry
+                                    },
                                     onExport = { onExportEntry(entry) },
-                                    onDelete = { pendingDelete = entry }
+                                    onDelete = { pendingDeleteList = listOf(entry) }
                                 )
                                 if (idx < state.entries.lastIndex) {
                                     HorizontalDivider(thickness = 0.5.dp)
@@ -360,40 +448,90 @@ fun FileManagerTab(
         )
     }
 
-    pendingDelete?.let { entry ->
+    pendingRename?.let { entry ->
+        val trimmed = renameText.trim()
+        val canConfirm = trimmed.isNotEmpty() && trimmed != entry.name && trimmed != "." && trimmed != ".."
         AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(if (entry.isDirectory) "Hapus Folder?" else "Hapus File?") },
+            onDismissRequest = { pendingRename = null },
+            title = { Text(if (entry.isDirectory) "Ganti Nama Folder" else "Ganti Nama File") },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it.replace("/", "").replace("\\", "").take(255) },
+                    label = { Text("Nama baru") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onRenameEntry(entry, trimmed)
+                        pendingRename = null
+                    },
+                    enabled = canConfirm
+                ) { Text("Simpan") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRename = null }) { Text("Batal") }
+            }
+        )
+    }
+
+    if (pendingDeleteList.isNotEmpty()) {
+        val list = pendingDeleteList
+        val single = list.singleOrNull()
+        AlertDialog(
+            onDismissRequest = { pendingDeleteList = emptyList() },
+            title = {
+                Text(
+                    when {
+                        single != null && single.isDirectory -> "Hapus Folder?"
+                        single != null -> "Hapus File?"
+                        else -> "Hapus ${list.size} Item?"
+                    }
+                )
+            },
             text = {
                 Text(
-                    if (entry.isDirectory) {
-                        "Folder '${entry.name}' beserta seluruh isinya akan dihapus permanen dari USB."
-                    } else {
-                        "File '${entry.name}' (${Formatters.formatBytes(entry.sizeBytes)}) akan dihapus permanen dari USB."
+                    when {
+                        single != null && single.isDirectory ->
+                            "Folder '${single.name}' beserta seluruh isinya akan dihapus permanen dari USB."
+                        single != null ->
+                            "File '${single.name}' (${Formatters.formatBytes(single.sizeBytes)}) akan dihapus permanen dari USB."
+                        else ->
+                            "${list.size} item yang dipilih (termasuk isi folder jika ada) akan dihapus permanen dari USB."
                     }
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onDeleteEntry(entry)
-                        pendingDelete = null
+                        onDeleteEntries(list)
+                        pendingDeleteList = emptyList()
+                        selectionMode = false
+                        selectedNames = emptySet()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text("Hapus") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Batal") }
+                TextButton(onClick = { pendingDeleteList = emptyList() }) { Text("Batal") }
             }
         )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FsEntryRow(
     entry: UsbFsEntry,
     enabled: Boolean,
-    onOpen: () -> Unit,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onRename: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -416,11 +554,23 @@ private fun FsEntryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled && entry.isDirectory, onClick = onOpen)
+            .combinedClickable(
+                enabled = enabled,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (selectionMode) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onClick() },
+                enabled = enabled,
+                modifier = Modifier.size(28.dp)
+            )
+        }
         Surface(
             color = badgeColor,
             shape = RoundedCornerShape(6.dp),
@@ -451,18 +601,23 @@ private fun FsEntryRow(
                 )
             }
         }
-        if (!entry.isDirectory) {
-            IconButton(onClick = onExport, enabled = enabled, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Default.Share, contentDescription = "Ekspor ke HP", modifier = Modifier.size(18.dp))
+        if (!selectionMode) {
+            IconButton(onClick = onRename, enabled = enabled, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Edit, contentDescription = "Ganti nama", modifier = Modifier.size(17.dp))
             }
-        }
-        IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.size(34.dp)) {
-            Icon(
-                Icons.Default.Delete,
-                contentDescription = "Hapus",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(18.dp)
-            )
+            if (!entry.isDirectory) {
+                IconButton(onClick = onExport, enabled = enabled, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Share, contentDescription = "Ekspor ke HP", modifier = Modifier.size(17.dp))
+                }
+            }
+            IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "Hapus",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
     }
 }

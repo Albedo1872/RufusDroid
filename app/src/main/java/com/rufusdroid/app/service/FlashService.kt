@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -97,6 +98,7 @@ class FlashService : Service() {
         const val EXTRA_FS_SECTOR_COUNT = "extra_fs_sector_count"
         const val EXTRA_FS_PATH = "extra_fs_path"
         const val EXTRA_FS_URI = "extra_fs_uri"
+        const val EXTRA_FS_URI_LIST = "extra_fs_uri_list"
         const val EXTRA_FS_TOTAL_BYTES = "extra_fs_total_bytes"
 
         fun startFlash(
@@ -189,10 +191,26 @@ class FlashService : Service() {
             destDirPath: String,
             sourceUri: Uri,
             highSpeed: Boolean
+        ) = startFsImportMultiple(context, deviceId, partition, destDirPath, listOf(sourceUri), highSpeed)
+
+        fun startFsImportMultiple(
+            context: Context,
+            deviceId: Int,
+            partition: UsbPartitionInfo,
+            destDirPath: String,
+            sourceUris: List<Uri>,
+            highSpeed: Boolean
         ) {
+            if (sourceUris.isEmpty()) return
             val intent = Intent(context, FlashService::class.java).apply {
                 action = ACTION_FS_IMPORT
-                data = sourceUri
+                data = sourceUris.first()
+                // Attach all URIs via ClipData so Android grants FLAG_GRANT_READ_URI_PERMISSION to every item.
+                val clip = ClipData.newRawUri("files", sourceUris.first())
+                for (i in 1 until sourceUris.size) {
+                    clip.addItem(ClipData.Item(sourceUris[i]))
+                }
+                clipData = clip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 putExtra(EXTRA_DEVICE_ID, deviceId)
                 putExtra(EXTRA_FS_TYPE, partition.fsType.code)
@@ -200,7 +218,8 @@ class FlashService : Service() {
                 putExtra(EXTRA_FS_START_LBA, partition.startLba)
                 putExtra(EXTRA_FS_SECTOR_COUNT, partition.sectorCount)
                 putExtra(EXTRA_FS_PATH, destDirPath)
-                putExtra(EXTRA_FS_URI, sourceUri.toString())
+                putExtra(EXTRA_FS_URI, sourceUris.first().toString())
+                putStringArrayListExtra(EXTRA_FS_URI_LIST, ArrayList(sourceUris.map { it.toString() }))
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -388,8 +407,13 @@ class FlashService : Service() {
                 }
                 val part = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
                 if (intent.action == ACTION_FS_IMPORT) {
-                    startForegroundWithNotification("Menyalin file ke USB...", 0, indeterminate = true)
-                    beginFsImport(deviceId, part, fsPath, Uri.parse(uriStr), highSpeed)
+                    val uriList = intent.getStringArrayListExtra(EXTRA_FS_URI_LIST)
+                        ?.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: listOf(Uri.parse(uriStr))
+                    val notifTitle = if (uriList.size > 1) "Menyalin ${uriList.size} file ke USB..." else "Menyalin file ke USB..."
+                    startForegroundWithNotification(notifTitle, 0, indeterminate = true)
+                    beginFsImportMultiple(deviceId, part, fsPath, uriList, highSpeed)
                 } else {
                     val expectedBytes = intent.getLongExtra(EXTRA_FS_TOTAL_BYTES, 0L)
                     startForegroundWithNotification("Mengekspor file dari USB...", 0, indeterminate = true)
@@ -832,11 +856,11 @@ class FlashService : Service() {
         }
     }
 
-    private fun beginFsImport(
+    private fun beginFsImportMultiple(
         deviceId: Int,
         partition: UsbPartitionInfo,
         destDirPath: String,
-        sourceUri: Uri,
+        sourceUris: List<Uri>,
         highSpeed: Boolean
     ) {
         runWithWakeLock {
@@ -848,57 +872,77 @@ class FlashService : Service() {
             val usbDevice = driveManager.findDeviceById(deviceId)
                 ?: throw IOException("Perangkat USB tidak lagi terhubung.")
 
-            var fileName = "file"
-            var totalBytes = 0L
-            SafImageSource.open(contentResolver, sourceUri).use { source ->
-                fileName = source.displayName
-                totalBytes = source.sizeBytes
-                val destPath = UsbFileManager.joinPath(destDirPath, fileName)
-                FlashStateHolder.log("FS: Menyalin '$fileName' (${Formatters.formatBytes(totalBytes)}) -> $destPath (${partition.fsLabel})")
+            val fileInfos = sourceUris.map { uri ->
+                SafImageSource.inspect(contentResolver, uri, includeMetadata = false)
+            }
+            val grandTotalBytes = fileInfos.sumOf { it.sizeBytes }
+            val count = fileInfos.size
 
-                driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
-                    val xferStart = System.nanoTime()
-                    UsbFileManager.importFile(botDevice, partition, destPath, source, FlashStateHolder::log) { done ->
-                        val now = System.nanoTime()
-                        val dt = maxOf(0.001, (now - xferStart) / 1_000_000_000.0)
-                        val speed = (done / (1024.0 * 1024.0)) / dt
-                        val eta = if (speed > 0.01 && totalBytes > done) ((totalBytes - done) / (speed * 1024.0 * 1024.0)).toLong() else 0L
-                        FlashStateHolder.updateState {
-                            it.copy(
-                                status = FlashStatus.WRITING,
-                                bytesProcessed = done,
-                                totalBytes = totalBytes,
-                                isoTotalBytes = totalBytes,
-                                customFraction = null,
-                                speedMBps = speed,
-                                etaSeconds = eta,
-                                message = "Menyalin: $fileName"
-                            )
-                        }
-                        if (now - lastNotifNs >= 500_000_000L) {
-                            val pct = if (totalBytes > 0L) ((done * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
-                            notificationManager.notify(NOTIFICATION_ID, buildNotification("Menyalin $fileName ($pct%)", pct, false))
-                            lastNotifNs = now
+            if (count > 1) {
+                FlashStateHolder.log("FS: Mulai menyalin $count file (${Formatters.formatBytes(grandTotalBytes)}) -> $destDirPath (${partition.fsLabel})")
+            }
+
+            var completedBytes = 0L
+            driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                val xferStart = System.nanoTime()
+                fileInfos.forEachIndexed { idx, info ->
+                    val fileName = info.displayName
+                    val destPath = UsbFileManager.joinPath(destDirPath, fileName)
+                    val prefix = if (count > 1) "(${idx + 1}/$count) " else ""
+                    FlashStateHolder.log("FS: Menyalin $prefix'$fileName' (${Formatters.formatBytes(info.sizeBytes)}) -> $destPath (${partition.fsLabel})")
+
+                    SafImageSource.open(contentResolver, info.uri).use { source ->
+                        UsbFileManager.importFile(botDevice, partition, destPath, source, FlashStateHolder::log) { done ->
+                            val overallDone = (completedBytes + done).coerceAtMost(grandTotalBytes)
+                            val now = System.nanoTime()
+                            val dt = maxOf(0.001, (now - xferStart) / 1_000_000_000.0)
+                            val speed = (overallDone / (1024.0 * 1024.0)) / dt
+                            val eta = if (speed > 0.01 && grandTotalBytes > overallDone) {
+                                ((grandTotalBytes - overallDone) / (speed * 1024.0 * 1024.0)).toLong()
+                            } else 0L
+                            FlashStateHolder.updateState {
+                                it.copy(
+                                    status = FlashStatus.WRITING,
+                                    bytesProcessed = overallDone,
+                                    totalBytes = grandTotalBytes,
+                                    isoTotalBytes = grandTotalBytes,
+                                    customFraction = null,
+                                    speedMBps = speed,
+                                    etaSeconds = eta,
+                                    message = "Menyalin $prefix$fileName"
+                                )
+                            }
+                            if (now - lastNotifNs >= 500_000_000L) {
+                                val pct = if (grandTotalBytes > 0L) ((overallDone * 100L) / grandTotalBytes).toInt().coerceIn(0, 100) else 0
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification("Menyalin $prefix$fileName ($pct%)", pct, false)
+                                )
+                                lastNotifNs = now
+                            }
                         }
                     }
+                    completedBytes += info.sizeBytes
                 }
             }
 
             val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
-            val summary = "$fileName · ${Formatters.formatBytes(totalBytes)} · ${Formatters.formatEta(elapsedSec)}"
+            val labelPart = if (count == 1) fileInfos.first().displayName else "$count file"
+            val summary = "$labelPart · ${Formatters.formatBytes(grandTotalBytes)} · ${Formatters.formatEta(elapsedSec)}"
+            val doneMsg = if (count == 1) "File berhasil disalin ke USB!" else "$count file berhasil disalin ke USB!"
             FlashStateHolder.updateState {
                 it.copy(
                     status = FlashStatus.DONE,
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "File berhasil disalin ke USB!",
+                    message = doneMsg,
                     errorMessage = null
                 )
             }
             FlashStateHolder.notifyFsChanged()
-            FlashStateHolder.log("FS: Selesai menyalin '$fileName' ($summary)")
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Salin selesai: $fileName", 100, false, false))
+            FlashStateHolder.log("FS: Selesai menyalin $labelPart ($summary)")
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Salin selesai: $labelPart", 100, false, false))
         }
     }
 

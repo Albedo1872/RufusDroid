@@ -393,3 +393,50 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsExportFile(
     rufus_block_unlock();
     return (jint)rc;
 }
+
+JNIEXPORT jint JNICALL
+Java_com_rufusdroid_app_engine_NativeBridge_nativeFsRename(
+    JNIEnv *env,
+    jclass clazz,
+    jint fsType,
+    jint blockSize,
+    jlong partStartLba,
+    jlong partSectorCount,
+    jstring oldPath,
+    jstring newPath,
+    jobject blockCallback
+) {
+    (void)clazz;
+    if (!oldPath || !newPath || !blockCallback) return -10;
+
+    rufus_block_lock();
+    RufusBlockContext ctx;
+    if (rufus_block_ctx_init(&ctx, env, blockCallback, (int32_t)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount) != 0) {
+        rufus_block_unlock();
+        return -11;
+    }
+    rufus_block_set_suppress_progress(&ctx, true);
+
+    const char *old_utf = (*env)->GetStringUTFChars(env, oldPath, NULL);
+    const char *new_utf = old_utf ? (*env)->GetStringUTFChars(env, newPath, NULL) : NULL;
+    if (!old_utf || !new_utf) {
+        if (old_utf) (*env)->ReleaseStringUTFChars(env, oldPath, old_utf);
+        rufus_block_ctx_destroy(&ctx);
+        rufus_block_unlock();
+        return -13;
+    }
+
+    rufus_block_set_active(&ctx);
+    int rc = -1;
+    if (fsType == RUFUS_FS_TYPE_NTFS) rc = rufus_ntfs_rename(&ctx, old_utf, new_utf);
+    else if (fsType == RUFUS_FS_TYPE_EXT4) rc = rufus_ext4_rename(&ctx, old_utf, new_utf);
+    else if (fsType == RUFUS_FS_TYPE_FAT_EXFAT) rc = rufus_fat_rename(&ctx, old_utf, new_utf);
+
+    if (ctx.cancelled) rc = -99;
+    rufus_block_set_active(NULL);
+    (*env)->ReleaseStringUTFChars(env, newPath, new_utf);
+    (*env)->ReleaseStringUTFChars(env, oldPath, old_utf);
+    rufus_block_ctx_destroy(&ctx);
+    rufus_block_unlock();
+    return (jint)rc;
+}

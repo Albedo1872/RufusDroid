@@ -97,6 +97,8 @@ fun VentoyTab(
     onConfigChange: (VentoyConfig) -> Unit,
     onAction: (VentoyOperation) -> Unit,
     onSaveConfigJson: (String) -> Unit,
+    onSaveConfigToUsb: ((String) -> Unit)? = null,
+    onOpenVentoyFolder: ((String) -> Unit)? = null,
     onCancelOperation: () -> Unit
 ) {
     var schemeExpanded by remember { mutableStateOf(false) }
@@ -379,6 +381,27 @@ fun VentoyTab(
                             Text("Konfigurasi")
                         }
                     }
+                    if (diskInfo != null && NativeBridge.isLoaded && onOpenVentoyFolder != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onOpenVentoyFolder("/ventoy") },
+                                enabled = canRun,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Kelola /ventoy")
+                            }
+                            OutlinedButton(
+                                onClick = { onOpenVentoyFolder("/") },
+                                enabled = canRun,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Buka Partisi ISO")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -394,7 +417,7 @@ fun VentoyTab(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Cabut lalu colok ulang drive USB, kemudian salin file ISO Windows/Linux langsung ke partisi \"Ventoy\" lewat file manager HP. (Fitur salin & pengelola file USB in-app akan hadir di Tahap 4.)",
+                    "Langsung buka tab File (atau klik Buka Partisi ISO) untuk menyalin file ISO, tema, dan ventoy.json ke partisi \"Ventoy\" tanpa cabut-colok — mendukung exFAT, FAT32, maupun NTFS.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -408,10 +431,12 @@ fun VentoyTab(
     }
 
     if (showConfigDialog) {
+        val usbSaver = if (diskInfo != null && canRun && NativeBridge.isLoaded) onSaveConfigToUsb else null
         VentoyConfigDialog(
             config = config,
             onConfigChange = onConfigChange,
             onSave = { json -> onSaveConfigJson(json) },
+            onSaveToUsb = usbSaver,
             onDismiss = { showConfigDialog = false }
         )
     }
@@ -424,6 +449,7 @@ private fun VentoyConfigDialog(
     config: VentoyConfig,
     onConfigChange: (VentoyConfig) -> Unit,
     onSave: (String) -> Unit,
+    onSaveToUsb: ((String) -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -561,13 +587,31 @@ private fun VentoyConfigDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(jsonPreview) }) {
-                Text("Simpan ventoy.json")
+            if (onSaveToUsb != null) {
+                Button(
+                    onClick = {
+                        onSaveToUsb(jsonPreview)
+                        onDismiss()
+                    }
+                ) {
+                    Text("Simpan ke USB")
+                }
+            } else {
+                Button(onClick = { onSave(jsonPreview) }) {
+                    Text("Simpan ke HP")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Tutup")
+            Row {
+                if (onSaveToUsb != null) {
+                    TextButton(onClick = { onSave(jsonPreview) }) {
+                        Text("Simpan ke HP")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Tutup")
+                }
             }
         }
     )

@@ -373,3 +373,52 @@ done:
     free(fs);
     return rc;
 }
+
+int rufus_fat_rename(RufusBlockContext *ctx, const char *old_path, const char *new_path) {
+    char old_fp[1024], new_fp[1024];
+    if (fat_norm_path(old_path, old_fp, sizeof(old_fp)) != 0 ||
+        fat_norm_path(new_path, new_fp, sizeof(new_fp)) != 0) {
+        return -1;
+    }
+    /* Strip trailing slashes except root "0:/" */
+    size_t olen = strlen(old_fp);
+    while (olen > 3 && old_fp[olen - 1] == '/') old_fp[--olen] = '\0';
+    size_t nlen = strlen(new_fp);
+    while (nlen > 3 && new_fp[nlen - 1] == '/') new_fp[--nlen] = '\0';
+
+    if (strcmp(old_fp, "0:/") == 0 || strcmp(new_fp, "0:/") == 0) return -1;
+    if (strcmp(old_fp, new_fp) == 0) return 0;
+    if (nlen > olen && strncmp(new_fp, old_fp, olen) == 0 && new_fp[olen] == '/') return -5;
+
+    FATFS *fs = (FATFS *)malloc(sizeof(FATFS));
+    FILINFO *fno = (FILINFO *)malloc(sizeof(FILINFO));
+    if (!fs || !fno) { free(fs); free(fno); return -1; }
+
+    int rc = 0;
+    if (fat_mount(ctx, fs) != FR_OK) { rc = -2; goto done; }
+
+    if (f_stat(old_fp, fno) != FR_OK) {
+        rc = -3;
+        goto umount;
+    }
+    if (f_stat(new_fp, fno) == FR_OK) {
+        rc = -4; /* destination already exists */
+        goto umount;
+    }
+
+    /* FatFs f_rename expects path_new WITHOUT the "0:" drive prefix */
+    FRESULT fr = f_rename(old_fp, new_fp + 2);
+    if (fr != FR_OK) {
+        fat_log_err(ctx, "f_rename", fr);
+        rc = (fr == FR_EXIST) ? -4 : -6;
+    } else {
+        rufus_block_sync(ctx);
+    }
+
+umount:
+    fat_unmount();
+done:
+    free(fno);
+    free(fs);
+    return rc;
+}

@@ -463,3 +463,123 @@ int rufus_ntfs_export(RufusBlockContext *ctx, const char *src_path,
     ntfs_close_vol(vol);
     return rc;
 }
+
+static int ntfs_norm_and_split(const char *path, char *clean, size_t ccap,
+                               char *parent, size_t pcap, char *base, size_t bcap) {
+    while (path && *path == '/') path++;
+    if (!path || *path == '\0') return -1;
+    size_t len = strlen(path);
+    while (len > 0 && path[len - 1] == '/') len--;
+    if (len == 0 || len >= ccap) return -1;
+    memcpy(clean, path, len);
+    clean[len] = '\0';
+
+    char *slash = strrchr(clean, '/');
+    if (slash) {
+        size_t plen = (size_t)(slash - clean);
+        if (plen >= pcap) return -1;
+        memcpy(parent, clean, plen);
+        parent[plen] = '\0';
+        snprintf(base, bcap, "%s", slash + 1);
+    } else {
+        parent[0] = '\0';
+        snprintf(base, bcap, "%s", clean);
+    }
+    if (base[0] == '\0' || strcmp(base, ".") == 0 || strcmp(base, "..") == 0) return -1;
+    return 0;
+}
+
+int rufus_ntfs_rename(RufusBlockContext *ctx, const char *old_path, const char *new_path) {
+    char old_clean[1536], new_clean[1536];
+    char old_parent_path[1536], new_parent_path[1536];
+    char old_base[512], new_base[512];
+
+    if (ntfs_norm_and_split(old_path, old_clean, sizeof(old_clean),
+                            old_parent_path, sizeof(old_parent_path),
+                            old_base, sizeof(old_base)) != 0 ||
+        ntfs_norm_and_split(new_path, new_clean, sizeof(new_clean),
+                            new_parent_path, sizeof(new_parent_path),
+                            new_base, sizeof(new_base)) != 0) {
+        return -1;
+    }
+
+    if (strcmp(old_clean, new_clean) == 0) return 0;
+    size_t olen = strlen(old_clean);
+    size_t nlen = strlen(new_clean);
+    if (nlen > olen && strncmp(new_clean, old_clean, olen) == 0 && new_clean[olen] == '/') {
+        return -5; /* cannot move directory into itself */
+    }
+
+    ntfschar old_uname[256], new_uname[256];
+    int old_ulen = utf8_to_u16le(old_base, old_uname, 255);
+    int new_ulen = utf8_to_u16le(new_base, new_uname, 255);
+    if (old_ulen <= 0 || new_ulen <= 0) return -1;
+
+    ntfs_volume *vol = ntfs_open_vol(ctx, false);
+    if (!vol) return -2;
+
+    bool same_parent = (strcmp(old_parent_path, new_parent_path) == 0);
+    ntfs_inode *old_parent = ntfs_resolve_path(vol, old_parent_path, false);
+    if (!old_parent) { ntfs_close_vol(vol); return -3; }
+
+    ntfs_inode *new_parent = same_parent ? old_parent : ntfs_resolve_path(vol, new_parent_path, false);
+    if (!new_parent) {
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -3;
+    }
+
+    u64 old_mref = ntfs_inode_lookup_by_name(old_parent, old_uname, old_ulen);
+    if (old_mref == (u64)-1) {
+        if (!same_parent) ntfs_inode_close(new_parent);
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -3;
+    }
+    if (MREF(old_mref) < FILE_first_user) {
+        if (!same_parent) ntfs_inode_close(new_parent);
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -5;
+    }
+
+    u64 existing_mref = ntfs_inode_lookup_by_name(new_parent, new_uname, new_ulen);
+    if (existing_mref != (u64)-1) {
+        if (!same_parent) ntfs_inode_close(new_parent);
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -4; /* destination already exists */
+    }
+
+    ntfs_inode *ni = ntfs_inode_open(vol, MREF(old_mref));
+    if (!ni) {
+        if (!same_parent) ntfs_inode_close(new_parent);
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -5;
+    }
+
+    if (ntfs_link(ni, new_parent, new_uname, (u8)new_ulen) != 0) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: ntfs_link gagal saat rename (errno=%d).", errno);
+        rufus_block_log(ctx, msg);
+        ntfs_inode_close(ni);
+        if (!same_parent) ntfs_inode_close(new_parent);
+        ntfs_inode_close(old_parent);
+        ntfs_close_vol(vol);
+        return -6;
+    }
+
+    /* ntfs_delete always closes both ni and old_parent (whether it succeeds or fails). */
+    int drc = ntfs_delete(vol, NULL, ni, old_parent, old_uname, (u8)old_ulen);
+    if (!same_parent) {
+        ntfs_inode_close(new_parent);
+    }
+    if (drc != 0) {
+        char msg[256];
+        snprintf(msg, sizeof(msg), "FS(NTFS) ERR: ntfs_delete nama lama gagal saat rename (errno=%d).", errno);
+        rufus_block_log(ctx, msg);
+    }
+    ntfs_close_vol(vol);
+    return (drc == 0) ? 0 : -6;
+}
