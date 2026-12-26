@@ -158,6 +158,7 @@ def build_reset_statics_fn(mkntfs_code):
     """
     resets = []
     seen = set()
+    skipped = []
     brace_depth = 0
     pp_depth = 0
     in_block_comment = False
@@ -173,7 +174,7 @@ def build_reset_statics_fn(mkntfs_code):
         r"\s*;\s*(?:/\*.*\*/\s*)?(?://.*)?$"
     )
 
-    for line in mkntfs_code.splitlines():
+    for lineno, line in enumerate(mkntfs_code.splitlines(), 1):
         s = line
         # Track block comments & braces coarsely to stay at top-level
         if in_block_comment:
@@ -198,12 +199,14 @@ def build_reset_statics_fn(mkntfs_code):
             if m and "(" not in s.split("=")[0]:
                 name = m.group("name")
                 init = m.group("init")
-                if name not in seen and name != "EXEC_NAME":
+                if name not in seen and (name == "opts" or name.startswith("g_")):
                     seen.add(name)
                     if init is None:
                         resets.append(f"    memset(&{name}, 0, sizeof({name}));")
                     else:
                         resets.append(f"    {name} = {init};")
+                elif name not in seen:
+                    skipped.append(f"{lineno}:{name}")
 
         # Update brace depth ignoring simple string literals and comments
         i = 0
@@ -252,6 +255,8 @@ def build_reset_statics_fn(mkntfs_code):
         resets.insert(0, "    memset(&opts, 0, sizeof(opts));")
 
     print(f"mkntfs reset statics ({len(resets)}): {', '.join(sorted(seen))}", flush=True)
+    if skipped:
+        print(f"mkntfs skipped non-global statics ({len(skipped)}): {', '.join(skipped)}", flush=True)
     body = "\n".join(resets)
     return f"\nvoid rufus_mkntfs_reset_statics(void) {{\n{body}\n}}\n"
 
@@ -415,7 +420,9 @@ def build_host(src_dir, build_root, prebuilt_host_dir, patched_dir, cpp_dir, hos
     cmd = (
         ["gcc", "-shared", "-fPIC", "-O2", "-std=gnu11", "-DHAVE_CONFIG_H", "-D_FILE_OFFSET_BITS=64",
          "-Wno-pointer-sign", "-Wno-sign-compare", "-Wno-deprecated-declarations", "-Wno-format-security",
-         "-Wno-error=incompatible-pointer-types", "-Wno-error=implicit-function-declaration", "-Wno-error=int-conversion"]
+         "-Wno-address-of-packed-member", "-Wno-discarded-qualifiers",
+         "-Wno-error=incompatible-pointer-types", "-Wno-error=implicit-function-declaration", "-Wno-error=int-conversion",
+         "-Wl,--no-undefined"]
         + includes
         + sources
         + [out_lib, "-lpthread", "-o", so_path]
