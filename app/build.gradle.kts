@@ -12,8 +12,8 @@ android {
         applicationId = "com.rufusdroid.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-phase2a"
+        versionCode = 3
+        versionName = "0.3.0-phase2b"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -40,6 +40,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    androidResources {
+        noCompress += listOf("gz", "bin")
     }
 
     // Phase 3: uncomment when integrating native libraries (ntfs-3g / libarchive / e2fsprogs)

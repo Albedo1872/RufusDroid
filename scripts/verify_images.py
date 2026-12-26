@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""
+Verify virtual disk images dumped by FormatterTest and VentoyTest using
+sfdisk, sgdisk, fsck.vfat, fsck.exfat, and official Ventoy2Disk.sh -l.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+
+def run(cmd, cwd=None, check=True, capture=False):
+    print("+", " ".join(cmd), flush=True)
+    return subprocess.run(
+        cmd,
+        cwd=cwd,
+        check=check,
+        stdout=subprocess.PIPE if capture else None,
+        stderr=subprocess.STDOUT if capture else None,
+    )
+
+
+def extract_part(img, start_sec, size_sec, out):
+    with open(img, "rb") as fin, open(out, "wb") as fout:
+        fin.seek(start_sec * 512)
+        rem = size_sec * 512
+        while rem > 0:
+            chunk = fin.read(min(1024 * 1024, rem))
+            if not chunk:
+                break
+            fout.write(chunk)
+            rem -= len(chunk)
+
+
+def check_partition_table(img, scheme):
+    if scheme == "gpt":
+        run(["sgdisk", "-v", img])
+        run(["sgdisk", "-p", img])
+    else:
+        run(["sfdisk", "--verify", img])
+        run(["sfdisk", "-l", img])
+    info = json.loads(run(["sfdisk", "-J", img], capture=True).stdout.decode())
+    return info["partitiontable"]["partitions"]
+
+
+def check_fs(base, img, part, fs, suffix):
+    part_img = os.path.join(base, os.path.basename(img) + f".{suffix}.part")
+    extract_part(img, part["start"], part["size"], part_img)
+    if fs in ("fat32", "fat16"):
+        run(["fsck.vfat", "-n", "-v", part_img])
+    elif fs == "exfat":
+        run(["fsck.exfat", "-n", part_img])
+    else:
+        raise ValueError(f"Unknown fs: {fs}")
+
+
+def check_ventoy_cli(ventoy_dir, img, expected_version, expected_style, expected_sb):
+    loop_dev = run(["sudo", "losetup", "-fP", "--show", img], capture=True).stdout.decode().strip()
+    try:
+        out = run(["sudo", "sh", "Ventoy2Disk.sh", "-l", loop_dev], cwd=ventoy_dir, capture=True).stdout.decode(errors="replace")
+        print(out, flush=True)
+        m_ver = re.search(r"Ventoy Version in Disk\s*:\s*(\S+)", out)
+        m_style = re.search(r"Disk Partition Style\s*:\s*(\S+)", out)
+        m_sb = re.search(r"Secure Boot Support\s*:\s*(\S+)", out)
+        assert m_ver and m_ver.group(1) == expected_version, f"Version mismatch in {img}: expected {expected_version}, got {m_ver}"
+        assert m_style and m_style.group(1).upper() == expected_style, f"Style mismatch in {img}: expected {expected_style}, got {m_style}"
+        if expected_sb is not None:
+            actual_sb = m_sb.group(1).upper() == "YES" if m_sb else None
+            assert actual_sb == expected_sb, f"SecureBoot mismatch in {img}: expected {expected_sb}, got {actual_sb}"
+    finally:
+        run(["sudo", "losetup", "-d", loop_dev], check=False)
+
+
+def main():
+    base = sys.argv[1]
+    cache_dir = sys.argv[2]
+
+    # 1. Phase 2A formatter images
+    for name, scheme, fs in [
+        ("mbr-fat32.img", "mbr", "fat32"),
+        ("mbr-exfat.img", "mbr", "exfat"),
+        ("gpt-fat32.img", "gpt", "fat32"),
+        ("gpt-exfat.img", "gpt", "exfat"),
+    ]:
+        img = os.path.join(base, name)
+        assert os.path.exists(img), f"Missing {img}"
+        parts = check_partition_table(img, scheme)
+        assert len(parts) == 1, f"Expected 1 partition in {name}, got {len(parts)}"
+        check_fs(base, img, parts[0], fs, "p1")
+
+    # 2. Phase 2B Ventoy images
+    ventoy_dir = open(os.path.join(cache_dir, "ventoy_dir.txt"), "r", encoding="utf-8").read().strip()
+    expected_version = open(os.path.join(ventoy_dir, "ventoy", "version"), "r", encoding="utf-8").read().strip()
+    meta = {}
+    meta_path = os.path.join(os.getcwd(), "app/src/main/assets/ventoy/meta.properties")
+    for line in open(meta_path, "r", encoding="utf-8"):
+        if "=" in line:
+            k, v = line.strip().split("=", 1)
+            meta[k] = v
+    nosb_supported = meta.get("nosb_supported") == "true"
+
+    ventoy_cases = [
+        ("ventoy-mbr-sb.img", "mbr", "exfat", "MBR", True),
+        ("ventoy-gpt-sb.img", "gpt", "exfat", "GPT", True),
+    ]
+    if nosb_supported:
+        ventoy_cases.append(("ventoy-mbr-nosb.img", "mbr", "fat32", "MBR", False))
+
+    for name, scheme, fs, style, sb in ventoy_cases:
+        img = os.path.join(base, name)
+        assert os.path.exists(img), f"Missing {img}"
+        parts = check_partition_table(img, scheme)
+        assert len(parts) == 2, f"Expected 2 partitions in {name}, got {len(parts)}"
+        assert parts[1]["size"] == 65536, f"Expected VTOYEFI=65536 sectors in {name}, got {parts[1]['size']}"
+        check_fs(base, img, parts[0], fs, "p1")
+        check_fs(base, img, parts[1], "fat16", "p2")
+        check_ventoy_cli(ventoy_dir, img, expected_version, style, sb)
+
+    print("ALL FILESYSTEM, PARTITION, AND VENTOY2DISK VERIFICATIONS PASSED!", flush=True)
+
+
+if __name__ == "__main__":
+    main()

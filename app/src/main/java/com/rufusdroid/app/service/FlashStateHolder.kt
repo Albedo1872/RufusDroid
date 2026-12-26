@@ -16,6 +16,7 @@ enum class FlashStatus {
     SYNCING,
     VERIFYING,
     FORMATTING,
+    VENTOY,
     DONE,
     CANCELLED,
     ERROR
@@ -40,7 +41,8 @@ data class FlashUiState(
             status == FlashStatus.WRITING ||
             status == FlashStatus.SYNCING ||
             status == FlashStatus.VERIFYING ||
-            status == FlashStatus.FORMATTING
+            status == FlashStatus.FORMATTING ||
+            status == FlashStatus.VENTOY
 
     val progressFraction: Float
         get() {

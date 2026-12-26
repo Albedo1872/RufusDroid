@@ -21,6 +21,19 @@ data class PartitionLayout(
         get() = startLba + sectorCount - 1L
 }
 
+data class MbrPartitionSpec(
+    val layout: PartitionLayout,
+    val partitionType: Byte,
+    val bootFlag: Byte = 0x00
+)
+
+data class GptPartitionSpec(
+    val layout: PartitionLayout,
+    val typeGuid: ByteArray,
+    val attributes: Long = 0L,
+    val name: String = "Basic data partition"
+)
+
 object PartitionTableWriter {
     const val SECTOR_SIZE = 512
     const val MBR_TYPE_NTFS_EXFAT: Byte = 0x07
@@ -28,7 +41,7 @@ object PartitionTableWriter {
     private const val MBR_TYPE_GPT_PROTECTIVE: Byte = 0xEE.toByte()
 
     // Microsoft Basic Data Partition GUID: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 (mixed-endian)
-    private val GPT_TYPE_BASIC_DATA = byteArrayOf(
+    val GPT_TYPE_BASIC_DATA = byteArrayOf(
         0xA2.toByte(), 0xA0.toByte(), 0xD0.toByte(), 0xEB.toByte(),
         0xE5.toByte(), 0xB9.toByte(),
         0x33, 0x44,
@@ -217,6 +230,112 @@ object PartitionTableWriter {
         device.writeSectors(lastLba, 1, backupHeader, 0)
 
         logger("PART: GPT ditulis (start=${layout.startLba}, end=${layout.endLbaInclusive}, count=${layout.sectorCount})")
+    }
+
+
+    fun writeMbrMulti(
+        device: RawBlockDevice,
+        partitions: List<MbrPartitionSpec>,
+        bootCode: ByteArray? = null,
+        diskSignature: Int? = null,
+        logger: (String) -> Unit = {}
+    ) {
+        require(device.blockSize == SECTOR_SIZE) { "MBR membutuhkan sektor 512 byte." }
+        require(partitions.size in 1..4) { "MBR hanya mendukung 1..4 partisi primer." }
+
+        val mbr = ByteArray(SECTOR_SIZE)
+        if (bootCode != null) {
+            bootCode.copyInto(mbr, destinationOffset = 0, startIndex = 0, endIndex = minOf(440, bootCode.size))
+        }
+        val buf = ByteBuffer.wrap(mbr).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(440, diskSignature ?: (random.nextInt() or 1))
+
+        partitions.forEachIndexed { idx, spec ->
+            require(spec.layout.startLba <= 0xFFFFFFFFL && spec.layout.sectorCount <= 0xFFFFFFFFL) {
+                "Partisi #$idx melebihi batas LBA 32-bit MBR."
+            }
+            val p = 446 + idx * 16
+            mbr[p] = spec.bootFlag
+            writeChs(mbr, p + 1, spec.layout.startLba)
+            mbr[p + 4] = spec.partitionType
+            writeChs(mbr, p + 5, spec.layout.endLbaInclusive)
+            buf.putInt(p + 8, spec.layout.startLba.toInt())
+            buf.putInt(p + 12, spec.layout.sectorCount.toInt())
+        }
+
+        mbr[510] = 0x55
+        mbr[511] = 0xAA.toByte()
+        device.writeSectors(0L, 1, mbr, 0)
+        logger("PART: MBR ditulis (${partitions.size} partisi)")
+    }
+
+    fun writeGptMulti(
+        device: RawBlockDevice,
+        partitions: List<GptPartitionSpec>,
+        pmbrBootCode: ByteArray? = null,
+        pmbrBootFlag: Byte = 0x00,
+        logger: (String) -> Unit = {}
+    ) {
+        require(device.blockSize == SECTOR_SIZE) { "GPT membutuhkan sektor 512 byte." }
+        require(device.blockCount >= 128L) { "Drive terlalu kecil untuk GPT." }
+        require(partitions.size in 1..128) { "GPT mendukung 1..128 partisi." }
+
+        val lastLba = device.blockCount - 1L
+        val firstUsable = 34L
+        val lastUsable = lastLba - 33L
+
+        val pmbr = ByteArray(SECTOR_SIZE)
+        if (pmbrBootCode != null) {
+            pmbrBootCode.copyInto(pmbr, destinationOffset = 0, startIndex = 0, endIndex = minOf(440, pmbrBootCode.size))
+        }
+        val pbuf = ByteBuffer.wrap(pmbr).order(ByteOrder.LITTLE_ENDIAN)
+        val p = 446
+        pmbr[p] = pmbrBootFlag
+        pmbr[p + 1] = 0x00
+        pmbr[p + 2] = 0x02
+        pmbr[p + 3] = 0x00
+        pmbr[p + 4] = MBR_TYPE_GPT_PROTECTIVE
+        pmbr[p + 5] = 0xFF.toByte()
+        pmbr[p + 6] = 0xFF.toByte()
+        pmbr[p + 7] = 0xFF.toByte()
+        pbuf.putInt(p + 8, 1)
+        val pmbrSize = minOf(device.blockCount - 1L, 0xFFFFFFFFL).toInt()
+        pbuf.putInt(p + 12, pmbrSize)
+        pmbr[510] = 0x55
+        pmbr[511] = 0xAA.toByte()
+        device.writeSectors(0L, 1, pmbr, 0)
+
+        val entries = ByteArray(128 * 128)
+        val ebuf = ByteBuffer.wrap(entries).order(ByteOrder.LITTLE_ENDIAN)
+        partitions.forEachIndexed { idx, spec ->
+            require(spec.typeGuid.size == 16) { "GUID harus 16 byte." }
+            require(spec.layout.startLba >= firstUsable && spec.layout.endLbaInclusive <= lastUsable) {
+                "Partisi #$idx di luar area usable GPT ($firstUsable..$lastUsable)."
+            }
+            val base = idx * 128
+            spec.typeGuid.copyInto(entries, base)
+            randomGuidV4().copyInto(entries, base + 16)
+            ebuf.putLong(base + 32, spec.layout.startLba)
+            ebuf.putLong(base + 40, spec.layout.endLbaInclusive)
+            ebuf.putLong(base + 48, spec.attributes)
+            val trimmedName = spec.name.take(36)
+            for (i in trimmedName.indices) {
+                ebuf.putShort(base + 56 + i * 2, trimmedName[i].code.toShort())
+            }
+        }
+        val entriesCrc = crc32(entries, 0, entries.size)
+        val diskGuid = randomGuidV4()
+
+        val primaryHeader = buildGptHeader(1L, lastLba, firstUsable, lastUsable, diskGuid, 2L, entriesCrc)
+        device.writeSectors(1L, 1, primaryHeader, 0)
+        device.writeSectors(2L, 32, entries, 0)
+
+        val backupEntriesLba = lastLba - 32L
+        val backupHeader = buildGptHeader(lastLba, 1L, firstUsable, lastUsable, diskGuid, backupEntriesLba, entriesCrc)
+        device.writeSectors(backupEntriesLba, 32, entries, 0)
+        device.writeSectors(lastLba, 1, backupHeader, 0)
+
+        logger("PART: GPT ditulis (${partitions.size} partisi)")
     }
 
     private fun buildGptHeader(

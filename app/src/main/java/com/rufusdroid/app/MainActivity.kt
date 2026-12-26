@@ -26,7 +26,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
+import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
 import com.rufusdroid.app.engine.Formatters
+import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.service.FlashService
 import com.rufusdroid.app.service.FlashStateHolder
 import com.rufusdroid.app.ui.PendingActionType
@@ -43,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 class MainActivity : ComponentActivity() {
 
     private lateinit var driveManager: UsbDriveManager
+    private var ventoyMetaState by mutableStateOf<VentoyAssetMeta?>(null)
     private var drivesState by mutableStateOf<List<UsbDriveInfo>>(emptyList())
     private var selectedDeviceIdState by mutableStateOf<Int?>(null)
     private var pendingActionAfterPermission: Pair<Int, PendingActionType>? = null
@@ -109,6 +112,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         driveManager = UsbDriveManager(this)
+        ventoyMetaState = AndroidVentoyAssetProvider(assets).loadMeta()
         registerUsbReceivers()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -135,6 +139,7 @@ class MainActivity : ComponentActivity() {
                 RufusDroidScreen(
                     drives = drivesState,
                     selectedDeviceId = selectedDeviceIdState,
+                    ventoyPackageMeta = ventoyMetaState,
                     confirmAction = confirmActionState,
                     onSelectDevice = { selectedDeviceIdState = it },
                     onRefreshDrives = {
@@ -177,6 +182,13 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch {
                             activeProbeJobs[drive.deviceId]?.let { job -> if (job.isActive) job.join() }
                             FlashService.startFormat(this@MainActivity, drive.deviceId, request, highSpeed)
+                        }
+                    },
+                    onConfirmVentoy = { drive, request, highSpeed ->
+                        confirmActionState = null
+                        lifecycleScope.launch {
+                            activeProbeJobs[drive.deviceId]?.let { job -> if (job.isActive) job.join() }
+                            FlashService.startVentoy(this@MainActivity, drive.deviceId, request, highSpeed)
                         }
                     },
                     onCancelOperation = { FlashService.cancel(this) }
@@ -294,9 +306,10 @@ class MainActivity : ComponentActivity() {
 
             FlashStateHolder.setProbeState(drive.deviceId, result)
             if (result is UsbProbeState.Ready) {
+                val vPart = result.ventoyInfo?.let { " · ${it.summaryBadge}" } ?: ""
                 FlashStateHolder.log(
                     "USB: ${drive.displayTitle} -> ${Formatters.formatDriveCapacity(result.capacityBytes)} " +
-                        "(${result.blockCount} sektor x ${result.blockSize} B)"
+                        "(${result.blockCount} sektor x ${result.blockSize} B)$vPart"
                 )
             }
         }

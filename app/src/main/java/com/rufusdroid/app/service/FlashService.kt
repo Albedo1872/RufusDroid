@@ -25,6 +25,11 @@ import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.PartitionScheme
 import com.rufusdroid.app.engine.SafImageSource
 import com.rufusdroid.app.engine.TargetFilesystem
+import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
+import com.rufusdroid.app.engine.VentoyDetector
+import com.rufusdroid.app.engine.VentoyInstaller
+import com.rufusdroid.app.engine.VentoyOperation
+import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.VerifyMode
 import com.rufusdroid.app.usb.UsbDriveManager
 import com.rufusdroid.app.usb.UsbProbeState
@@ -47,6 +52,7 @@ class FlashService : Service() {
 
         const val ACTION_START = "com.rufusdroid.app.action.START_FLASH"
         const val ACTION_FORMAT = "com.rufusdroid.app.action.START_FORMAT"
+        const val ACTION_VENTOY = "com.rufusdroid.app.action.START_VENTOY"
         const val ACTION_CANCEL = "com.rufusdroid.app.action.CANCEL_FLASH"
 
         const val EXTRA_DEVICE_ID = "extra_device_id"
@@ -60,6 +66,9 @@ class FlashService : Service() {
         const val EXTRA_FORMAT_CLUSTER = "extra_format_cluster"
         const val EXTRA_FORMAT_ALIGN4K = "extra_format_align4k"
         const val EXTRA_FORMAT_LABEL = "extra_format_label"
+
+        const val EXTRA_VENTOY_OP = "extra_ventoy_op"
+        const val EXTRA_VENTOY_SB = "extra_ventoy_sb"
 
         fun startFlash(
             context: Context,
@@ -90,6 +99,21 @@ class FlashService : Service() {
                 putExtra(EXTRA_FORMAT_CLUSTER, request.clusterSizeBytes)
                 putExtra(EXTRA_FORMAT_ALIGN4K, request.align4k)
                 putExtra(EXTRA_FORMAT_LABEL, request.volumeLabel)
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startVentoy(context: Context, deviceId: Int, request: VentoyRequest, highSpeed: Boolean) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_VENTOY
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_VENTOY_OP, request.operation.name)
+                putExtra(EXTRA_FORMAT_SCHEME, request.scheme.name)
+                putExtra(EXTRA_FORMAT_FS, request.filesystem.name)
+                putExtra(EXTRA_FORMAT_CLUSTER, request.clusterSizeBytes)
+                putExtra(EXTRA_VENTOY_SB, request.secureBoot)
+                putExtra(EXTRA_FORMAT_ALIGN4K, request.align4k)
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -164,6 +188,33 @@ class FlashService : Service() {
                 val req = FormatRequest(op, scheme, fs, cluster, align4k, label)
                 startForegroundWithNotification("Menyiapkan format USB...", 0, indeterminate = true)
                 beginFormatting(deviceId, req, highSpeed)
+            }
+            ACTION_VENTOY -> {
+                if (activeJob?.isActive == true) {
+                    FlashStateHolder.log("SERVICE: Proses USB lain masih berjalan.")
+                    return START_NOT_STICKY
+                }
+                val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, -1)
+                if (deviceId == -1) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val op = intent.getStringExtra(EXTRA_VENTOY_OP)
+                    ?.let { runCatching { VentoyOperation.valueOf(it) }.getOrNull() }
+                    ?: VentoyOperation.INSTALL
+                val scheme = intent.getStringExtra(EXTRA_FORMAT_SCHEME)
+                    ?.let { runCatching { PartitionScheme.valueOf(it) }.getOrNull() }
+                    ?: PartitionScheme.MBR
+                val targetFs = intent.getStringExtra(EXTRA_FORMAT_FS)
+                    ?.let { runCatching { TargetFilesystem.valueOf(it) }.getOrNull() }
+                    ?: TargetFilesystem.EXFAT
+                val cluster = intent.getIntExtra(EXTRA_FORMAT_CLUSTER, 0)
+                val sb = intent.getBooleanExtra(EXTRA_VENTOY_SB, true)
+                val align4k = intent.getBooleanExtra(EXTRA_FORMAT_ALIGN4K, true)
+                val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
+                val req = VentoyRequest(op, scheme, targetFs, cluster, sb, align4k)
+                startForegroundWithNotification("Menyiapkan Ventoy (${op.label})...", 0, indeterminate = true)
+                beginVentoy(deviceId, req, highSpeed)
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
@@ -389,6 +440,98 @@ class FlashService : Service() {
                 )
             }
             FlashStateHolder.log("=== OPERASI FORMAT SUKSES ($summary) ===")
+            notificationManager.notify(
+                NOTIFICATION_ID + 1,
+                buildNotification("$doneMsg ($summary)", 100, indeterminate = false, ongoing = false)
+            )
+        }
+    }
+
+    private fun beginVentoy(deviceId: Int, request: VentoyRequest, highSpeed: Boolean) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var lastNotifNs = startNs - 400_000_000L
+            FlashStateHolder.log("=== MULAI VENTOY ${request.operation.name} ===")
+            FlashStateHolder.updateState {
+                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan drive USB...")
+            }
+
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            val assetProvider = AndroidVentoyAssetProvider(assets)
+            val meta = assetProvider.loadMeta()
+
+            driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                val onProg: (Float, String) -> Unit = { fraction, msg ->
+                    FlashStateHolder.updateState {
+                        it.copy(
+                            status = FlashStatus.VENTOY,
+                            customFraction = fraction,
+                            bytesProcessed = 0L,
+                            totalBytes = 0L,
+                            message = msg,
+                            errorMessage = null
+                        )
+                    }
+                    val now = System.nanoTime()
+                    if (now - lastNotifNs >= 400_000_000L || fraction >= 1f) {
+                        val pct = (fraction * 100f).toInt().coerceIn(0, 100)
+                        notificationManager.notify(
+                            NOTIFICATION_ID,
+                            buildNotification("$msg ($pct%)", pct, indeterminate = false)
+                        )
+                        lastNotifNs = now
+                    }
+                }
+
+                when (request.operation) {
+                    VentoyOperation.INSTALL -> VentoyInstaller.install(botDevice, assetProvider, request, FlashStateHolder::log, onProg)
+                    VentoyOperation.UPDATE -> VentoyInstaller.update(botDevice, assetProvider, request.secureBoot, FlashStateHolder::log, onProg)
+                    VentoyOperation.CLEAN -> VentoyInstaller.clean(botDevice, FlashStateHolder::log, onProg)
+                }
+
+                val updatedVentoy = runCatching { VentoyDetector.detect(botDevice, meta) }.getOrNull()
+                FlashStateHolder.setProbeState(
+                    deviceId,
+                    UsbProbeState.Ready(
+                        vendor = botDevice.vendor,
+                        product = botDevice.product,
+                        blockSize = botDevice.blockSize,
+                        blockCount = botDevice.blockCount,
+                        capacityBytes = botDevice.capacityBytes,
+                        ventoyInfo = updatedVentoy
+                    )
+                )
+            }
+
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val verLabel = meta?.version?.let { "v$it" } ?: ""
+            val (summary, doneMsg) = when (request.operation) {
+                VentoyOperation.INSTALL -> Pair(
+                    "Ventoy $verLabel · ${request.scheme.name} · ${request.filesystem.label} · ${Formatters.formatEta(elapsedSec)}",
+                    "Ventoy terinstal! Cabut & colok ulang untuk menyalin ISO."
+                )
+                VentoyOperation.UPDATE -> Pair(
+                    "Diperbarui ke $verLabel · ${Formatters.formatEta(elapsedSec)}",
+                    "Ventoy diperbarui! File ISO tetap aman."
+                )
+                VentoyOperation.CLEAN -> Pair(
+                    "Ventoy dibersihkan · ${Formatters.formatEta(elapsedSec)}",
+                    "Ventoy dihapus. Format drive di tab Format agar terbaca lagi."
+                )
+            }
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = doneMsg,
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.log("=== VENTOY ${request.operation.name} SUKSES ($summary) ===")
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
                 buildNotification("$doneMsg ($summary)", 100, indeterminate = false, ongoing = false)

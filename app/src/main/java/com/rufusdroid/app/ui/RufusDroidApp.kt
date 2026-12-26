@@ -73,6 +73,10 @@ import com.rufusdroid.app.engine.FormatRequest
 import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.SafImageSource
 import com.rufusdroid.app.engine.SelectedIsoInfo
+import com.rufusdroid.app.engine.VentoyAssetMeta
+import com.rufusdroid.app.engine.VentoyConfig
+import com.rufusdroid.app.engine.VentoyOperation
+import com.rufusdroid.app.engine.VentoyRequest
 import com.rufusdroid.app.engine.VerifyMode
 import com.rufusdroid.app.service.FlashStateHolder
 import com.rufusdroid.app.service.FlashStatus
@@ -88,7 +92,10 @@ import java.util.Locale
 
 enum class PendingActionType {
     FLASH,
-    FORMAT
+    FORMAT,
+    VENTOY_INSTALL,
+    VENTOY_UPDATE,
+    VENTOY_CLEAN
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +104,7 @@ enum class PendingActionType {
 fun RufusDroidScreen(
     drives: List<UsbDriveInfo>,
     selectedDeviceId: Int?,
+    ventoyPackageMeta: VentoyAssetMeta?,
     confirmAction: PendingActionType?,
     onSelectDevice: (Int) -> Unit,
     onRefreshDrives: () -> Unit,
@@ -106,6 +114,7 @@ fun RufusDroidScreen(
     onDismissConfirm: () -> Unit,
     onConfirmFlash: (UsbDriveInfo, SelectedIsoInfo, VerifyMode, Boolean) -> Unit,
     onConfirmFormat: (UsbDriveInfo, FormatRequest, Boolean) -> Unit,
+    onConfirmVentoy: (UsbDriveInfo, VentoyRequest, Boolean) -> Unit,
     onCancelOperation: () -> Unit
 ) {
     val context = LocalContext.current
@@ -121,10 +130,34 @@ fun RufusDroidScreen(
     var verifyMode by remember { mutableStateOf(VerifyMode.FIRST_4MB) }
     var highSpeed by remember { mutableStateOf(false) }
     var formatRequest by remember { mutableStateOf(FormatRequest()) }
+    var ventoyRequest by remember { mutableStateOf(VentoyRequest()) }
+    var ventoyConfig by remember { mutableStateOf(VentoyConfig()) }
+    var pendingJsonToSave by remember { mutableStateOf<String?>(null) }
 
     var checksumJob by remember { mutableStateOf<Job?>(null) }
     var checksumProgress by remember { mutableStateOf<Float?>(null) }
     var checksumResult by remember { mutableStateOf<ChecksumResult?>(null) }
+
+    val createJsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val payload = pendingJsonToSave
+        pendingJsonToSave = null
+        if (uri != null && payload != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(payload.toByteArray(Charsets.UTF_8))
+                        } ?: throw IllegalStateException("Tidak bisa membuka stream output.")
+                    }
+                    FlashStateHolder.log("VENTOY: ventoy.json berhasil disimpan.")
+                } catch (e: Exception) {
+                    FlashStateHolder.log("ERROR simpan ventoy.json: ${e.message}")
+                }
+            }
+        }
+    }
 
     val isoPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -177,7 +210,7 @@ fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "v0.2.0 · Non-Root USB Utility",
+                            "v0.3.0 · Non-Root USB Utility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -265,7 +298,30 @@ fun RufusDroidScreen(
                     onStartFlash = { selectedDrive?.let { onRequestAction(it, PendingActionType.FLASH) } },
                     onCancelOperation = onCancelOperation
                 )
-                1 -> VentoyTab()
+                1 -> VentoyTab(
+                    packageMeta = ventoyPackageMeta,
+                    diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
+                    request = ventoyRequest,
+                    config = ventoyConfig,
+                    isBusy = flashState.isActive,
+                    canRun = canFormat,
+                    onRequestChange = { ventoyRequest = it },
+                    onConfigChange = { ventoyConfig = it },
+                    onAction = { op ->
+                        ventoyRequest = ventoyRequest.copy(operation = op)
+                        val actionType = when (op) {
+                            VentoyOperation.INSTALL -> PendingActionType.VENTOY_INSTALL
+                            VentoyOperation.UPDATE -> PendingActionType.VENTOY_UPDATE
+                            VentoyOperation.CLEAN -> PendingActionType.VENTOY_CLEAN
+                        }
+                        selectedDrive?.let { onRequestAction(it, actionType) }
+                    },
+                    onSaveConfigJson = { json ->
+                        pendingJsonToSave = json
+                        createJsonLauncher.launch("ventoy.json")
+                    },
+                    onCancelOperation = onCancelOperation
+                )
                 2 -> FormatTab(
                     request = formatRequest,
                     isBusy = flashState.isActive,
@@ -429,6 +485,75 @@ fun RufusDroidScreen(
                     TextButton(onClick = onDismissConfirm) { Text("Batal") }
                 }
             )
+        } else if (confirmAction == PendingActionType.VENTOY_INSTALL) {
+            val sbText = if (ventoyRequest.secureBoot || ventoyPackageMeta?.nosbSupported == false) "Aktif" else "Nonaktif"
+            AlertDialog(
+                onDismissRequest = onDismissConfirm,
+                icon = { Icon(Icons.Default.Warning, contentDescription = null) },
+                title = { Text("Instal Ventoy?") },
+                text = {
+                    Text(
+                        "SEMUA DATA pada drive berikut akan dihapus permanen:\n\n" +
+                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
+                            "Kapasitas: $capacityLine\n" +
+                            "Versi: ${ventoyPackageMeta?.version ?: "-"}\n" +
+                            "Partisi: ${ventoyRequest.scheme.name} · ${ventoyRequest.filesystem.label}\n" +
+                            "Secure Boot: $sbText\n\n" +
+                            "Setelah selesai, cabut & colok ulang lalu salin ISO ke partisi Ventoy."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.INSTALL), highSpeed) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) { Text("Ya, Instal") }
+                },
+                dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
+            )
+        } else if (confirmAction == PendingActionType.VENTOY_UPDATE) {
+            val sbText = if (ventoyRequest.secureBoot || ventoyPackageMeta?.nosbSupported == false) "Aktif" else "Nonaktif"
+            val oldVer = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo?.version ?: "?"
+            AlertDialog(
+                onDismissRequest = onDismissConfirm,
+                icon = { Icon(Icons.Default.Info, contentDescription = null) },
+                title = { Text("Perbarui Ventoy?") },
+                text = {
+                    Text(
+                        "Operasi ini hanya memperbarui bootloader & partisi VTOYEFI. File ISO di partisi utama TIDAK akan dihapus.\n\n" +
+                            "Target: ${selectedDrive.displayTitle}\n" +
+                            "Versi: $oldVer → ${ventoyPackageMeta?.version ?: "-"}\n" +
+                            "Secure Boot: $sbText\n\n" +
+                            "Jangan cabut drive selama proses berlangsung."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.UPDATE), highSpeed) }
+                    ) { Text("Ya, Perbarui") }
+                },
+                dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
+            )
+        } else if (confirmAction == PendingActionType.VENTOY_CLEAN) {
+            AlertDialog(
+                onDismissRequest = onDismissConfirm,
+                icon = { Icon(Icons.Default.Warning, contentDescription = null) },
+                title = { Text("Bersihkan Ventoy?") },
+                text = {
+                    Text(
+                        "Bootloader Ventoy, header VTOYEFI, dan seluruh tabel partisi akan dihapus (SEMUA DATA hilang).\n\n" +
+                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
+                            "Kapasitas: $capacityLine\n\n" +
+                            "Setelah dibersihkan, format drive di tab Format agar terbaca kembali oleh OS."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.CLEAN), highSpeed) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) { Text("Ya, Bersihkan") }
+                },
+                dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
+            )
         }
     }
 }
@@ -437,6 +562,7 @@ fun RufusDroidScreen(
 private fun UsbDeviceCard(
     drives: List<UsbDriveInfo>,
     selectedDeviceId: Int?,
+    ventoyPackageMeta: VentoyAssetMeta?,
     probeStates: Map<Int, UsbProbeState>,
     isBusy: Boolean,
     onSelectDevice: (Int) -> Unit,
@@ -571,6 +697,14 @@ private fun UsbDeviceCard(
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                    probe.ventoyInfo?.let { vi ->
+                                        Text(
+                                            vi.summaryBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
                                     Text(
                                         "BOT siap · Izin aktif",
                                         style = MaterialTheme.typography.labelSmall,
@@ -660,7 +794,7 @@ private fun ProgressCard(flashState: FlashUiState) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                FlashStatus.FORMATTING -> {
+                FlashStatus.FORMATTING, FlashStatus.VENTOY -> {
                     val pct = (flashState.progressFraction * 100f).toInt()
                     Text(
                         text = "$pct%",

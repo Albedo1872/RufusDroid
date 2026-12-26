@@ -9,6 +9,9 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
+import com.rufusdroid.app.engine.VentoyDetector
+import com.rufusdroid.app.engine.VentoyDiskInfo
 import kotlinx.coroutines.CancellationException
 import java.io.IOException
 
@@ -22,7 +25,8 @@ sealed class UsbProbeState {
         val product: String,
         val blockSize: Int,
         val blockCount: Long,
-        val capacityBytes: Long
+        val capacityBytes: Long,
+        val ventoyInfo: VentoyDiskInfo? = null
     ) : UsbProbeState() {
         val scsiLabel: String
             get() = listOf(vendor.trim(), product.trim())
@@ -139,12 +143,15 @@ class UsbDriveManager(private val context: Context) {
         val trace = mutableListOf<String>()
         return try {
             openBotDevice(device, logger = { line -> trace.add(line) }, highSpeedMode = false).use { scsi ->
+                val meta = AndroidVentoyAssetProvider(context.assets).loadMeta()
+                val ventoyInfo = runCatching { VentoyDetector.detect(scsi, meta) }.getOrNull()
                 UsbProbeState.Ready(
                     vendor = scsi.vendor,
                     product = scsi.product,
                     blockSize = scsi.blockSize,
                     blockCount = scsi.blockCount,
-                    capacityBytes = scsi.capacityBytes
+                    capacityBytes = scsi.capacityBytes,
+                    ventoyInfo = ventoyInfo
                 )
             }
         } catch (ce: CancellationException) {

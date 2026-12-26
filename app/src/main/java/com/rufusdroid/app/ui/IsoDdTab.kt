@@ -2,6 +2,7 @@ package com.rufusdroid.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -126,7 +127,7 @@ fun IsoDdTab(
                 if (bootSelection == BootSelection.WINDOWS_ISO) {
                     Text(
                         "Mode ekstrak ISO Windows (UDF + NTFS + UEFI:NTFS + bypass Windows 11) akan hadir di Tahap 3. " +
-                            "Untuk sekarang, gunakan tab Ventoy (Tahap 2B) atau DD Mode untuk ISO Linux.",
+                            "Untuk sekarang, gunakan tab Ventoy untuk ISO Windows/multiboot, atau DD Mode untuk ISO Linux.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -168,7 +169,7 @@ fun IsoDdTab(
                                 tint = MaterialTheme.colorScheme.error
                             )
                             Text(
-                                "File ini tampak seperti ISO Windows/UDF non-hybrid. DD Mode tidak bisa mem-boot ISO Windows standar.",
+                                "File ini tampak seperti ISO Windows/UDF non-hybrid. DD Mode tidak bisa mem-boot ISO Windows standar — gunakan tab Ventoy.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -308,7 +309,11 @@ private fun ChecksumRow(label: String, value: String, onCopy: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = onCopy, modifier = Modifier.height(28.dp)) {
+            TextButton(
+                onClick = onCopy,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
                 Text("Copy", fontSize = 11.sp)
             }
         }

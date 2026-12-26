@@ -21,6 +21,17 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Install system filesystem & archive tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dosfstools exfatprogs gdisk xz-utils gzip mtools parted
+
+      - name: Download & prepare official Ventoy assets
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VENTOY_CACHE_DIR: ${{ runner.temp }}/ventoy-cache
+        run: python3 scripts/prepare_ventoy_assets.py app/src/main/assets/ventoy
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -31,60 +42,8 @@ jobs:
           RUFUS_DUMP_TEST_IMAGES_DIR: ${{ runner.temp }}/rufus-fs-test
         run: gradle testDebugUnitTest --stacktrace
 
-      - name: Verify formatted filesystems (fsck & sgdisk)
-        env:
-          IMG_DIR: ${{ runner.temp }}/rufus-fs-test
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq dosfstools exfatprogs gdisk
-          ls -lh "$IMG_DIR"
-          python3 - <<'PY'
-          import json, os, subprocess
-
-          base = os.environ["IMG_DIR"]
-
-          def run(cmd):
-              print("+", " ".join(cmd), flush=True)
-              subprocess.run(cmd, check=True)
-
-          def extract_part(img, start_sec, size_sec, out):
-              with open(img, "rb") as fin, open(out, "wb") as fout:
-                  fin.seek(start_sec * 512)
-                  rem = size_sec * 512
-                  while rem > 0:
-                      chunk = fin.read(min(1024 * 1024, rem))
-                      if not chunk:
-                          break
-                      fout.write(chunk)
-                      rem -= len(chunk)
-
-          for name, scheme, fs in [
-              ("mbr-fat32.img", "mbr", "fat32"),
-              ("mbr-exfat.img", "mbr", "exfat"),
-              ("gpt-fat32.img", "gpt", "fat32"),
-              ("gpt-exfat.img", "gpt", "exfat"),
-          ]:
-              img = os.path.join(base, name)
-              assert os.path.exists(img), f"Missing {img}"
-              if scheme == "gpt":
-                  run(["sgdisk", "-v", img])
-                  run(["sgdisk", "-p", img])
-              else:
-                  run(["sfdisk", "--verify", img])
-                  run(["sfdisk", "-l", img])
-
-              info = json.loads(subprocess.check_output(["sfdisk", "-J", img]).decode())
-              parts = info["partitiontable"]["partitions"]
-              assert len(parts) == 1, f"Expected 1 partition in {name}, got {len(parts)}"
-              p = parts[0]
-              part_img = os.path.join(base, name + ".part")
-              extract_part(img, p["start"], p["size"], part_img)
-              if fs == "fat32":
-                  run(["fsck.vfat", "-n", "-v", part_img])
-              else:
-                  run(["fsck.exfat", "-n", part_img])
-          print("ALL FILESYSTEM & PARTITION CHECKS PASSED!")
-          PY
+      - name: Verify formatted & Ventoy images (fsck, sgdisk, Ventoy2Disk)
+        run: python3 scripts/verify_images.py "${{ runner.temp }}/rufus-fs-test" "${{ runner.temp }}/ventoy-cache"
 
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
