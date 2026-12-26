@@ -11,7 +11,8 @@ enum class FormatOperation(val label: String) {
 
 enum class TargetFilesystem(val label: String) {
     EXFAT("exFAT"),
-    FAT32("FAT32")
+    FAT32("FAT32"),
+    NTFS("NTFS")
 }
 
 data class FormatRequest(
@@ -51,7 +52,7 @@ object DiskFormatter {
         when (request.scheme) {
             PartitionScheme.MBR -> {
                 val type = when (request.filesystem) {
-                    TargetFilesystem.EXFAT -> PartitionTableWriter.MBR_TYPE_NTFS_EXFAT
+                    TargetFilesystem.EXFAT, TargetFilesystem.NTFS -> PartitionTableWriter.MBR_TYPE_NTFS_EXFAT
                     TargetFilesystem.FAT32 -> PartitionTableWriter.MBR_TYPE_FAT32_LBA
                 }
                 PartitionTableWriter.writeMbr(device, layout, type, logger)
@@ -71,6 +72,14 @@ object DiskFormatter {
                 onProgress = onProgress
             )
             TargetFilesystem.FAT32 -> Fat32Formatter.format(
+                device = device,
+                layout = layout,
+                volumeLabel = request.volumeLabel,
+                requestedClusterBytes = request.clusterSizeBytes,
+                logger = logger,
+                onProgress = onProgress
+            )
+            TargetFilesystem.NTFS -> NtfsFormatter.format(
                 device = device,
                 layout = layout,
                 volumeLabel = request.volumeLabel,

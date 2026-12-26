@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.rufusdroid.app.engine.FormatOperation
 import com.rufusdroid.app.engine.FormatRequest
 import com.rufusdroid.app.engine.PartitionScheme
+import com.rufusdroid.app.engine.NativeBridge
 import com.rufusdroid.app.engine.TargetFilesystem
 
 private val CLUSTER_OPTIONS = listOf(
@@ -89,11 +90,12 @@ fun FormatTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                val maxLabelLen = if (request.filesystem == TargetFilesystem.NTFS) 32 else 11
                 OutlinedTextField(
                     value = request.volumeLabel,
-                    onValueChange = { onRequestChange(request.copy(volumeLabel = it.take(11))) },
+                    onValueChange = { onRequestChange(request.copy(volumeLabel = it.take(maxLabelLen))) },
                     enabled = !isBusy,
-                    label = { Text("Label Volume (maks. 11 karakter)") },
+                    label = { Text("Label Volume (maks. $maxLabelLen karakter)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -152,31 +154,33 @@ fun FormatTab(
                         expanded = fsExpanded,
                         onDismissRequest = { fsExpanded = false }
                     ) {
+                        val ntfsAvailable = NativeBridge.isLoaded
                         TargetFilesystem.entries.forEach { fs ->
+                            val enabled = fs != TargetFilesystem.NTFS || ntfsAvailable
+                            val label = if (!enabled) "NTFS (engine native tidak tersedia)" else fs.label
                             DropdownMenuItem(
-                                text = { Text(fs.label) },
+                                text = { Text(label) },
+                                enabled = enabled,
                                 onClick = {
-                                    // FAT32 max 64 KB cluster here
-                                    val nextCluster = if (fs == TargetFilesystem.FAT32 && request.clusterSizeBytes > 64 * 1024) {
-                                        0
-                                    } else {
-                                        request.clusterSizeBytes
-                                    }
-                                    onRequestChange(request.copy(filesystem = fs, clusterSizeBytes = nextCluster))
+                                    val cap64k = fs == TargetFilesystem.FAT32 || fs == TargetFilesystem.NTFS
+                                    val nextCluster = if (cap64k && request.clusterSizeBytes > 64 * 1024) 0 else request.clusterSizeBytes
+                                    val nextMaxLabel = if (fs == TargetFilesystem.NTFS) 32 else 11
+                                    onRequestChange(
+                                        request.copy(
+                                            filesystem = fs,
+                                            clusterSizeBytes = nextCluster,
+                                            volumeLabel = request.volumeLabel.take(nextMaxLabel)
+                                        )
+                                    )
                                     fsExpanded = false
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("NTFS — hadir di Tahap 3") },
-                            enabled = false,
-                            onClick = {}
-                        )
                     }
                 }
 
                 // Cluster Size
-                val visibleClusters = if (request.filesystem == TargetFilesystem.FAT32) {
+                val visibleClusters = if (request.filesystem == TargetFilesystem.FAT32 || request.filesystem == TargetFilesystem.NTFS) {
                     CLUSTER_OPTIONS.filter { it.first <= 64 * 1024 }
                 } else {
                     CLUSTER_OPTIONS
@@ -228,6 +232,14 @@ fun FormatTab(
                     Text(
                         "Sejajarkan partisi 4K (offset 1 MB)",
                         style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
+                if (request.filesystem == TargetFilesystem.NTFS) {
+                    Text(
+                        "Catatan: Beberapa file manager bawaan Android tidak dapat membuka partisi NTFS secara langsung. NTFS terbaca normal di Windows, Linux, dan Ventoy.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

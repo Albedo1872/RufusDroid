@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rufusdroid.app.engine.PartitionScheme
+import com.rufusdroid.app.engine.NativeBridge
 import com.rufusdroid.app.engine.TargetFilesystem
 import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.engine.VentoyConfig
@@ -222,25 +223,25 @@ fun VentoyTab(
                         expanded = fsExpanded,
                         onDismissRequest = { fsExpanded = false }
                     ) {
+                        val ntfsAvailable = NativeBridge.isLoaded
                         TargetFilesystem.entries.forEach { fs ->
+                            val enabled = fs != TargetFilesystem.NTFS || ntfsAvailable
+                            val label = if (!enabled) "NTFS (engine native tidak tersedia)" else fs.label
                             DropdownMenuItem(
-                                text = { Text(fs.label) },
+                                text = { Text(label) },
+                                enabled = enabled,
                                 onClick = {
-                                    val nextCluster = if (fs == TargetFilesystem.FAT32 && request.clusterSizeBytes > 64 * 1024) 0 else request.clusterSizeBytes
+                                    val cap64k = fs == TargetFilesystem.FAT32 || fs == TargetFilesystem.NTFS
+                                    val nextCluster = if (cap64k && request.clusterSizeBytes > 64 * 1024) 0 else request.clusterSizeBytes
                                     onRequestChange(request.copy(filesystem = fs, clusterSizeBytes = nextCluster))
                                     fsExpanded = false
                                 }
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("NTFS — hadir di Tahap 3") },
-                            enabled = false,
-                            onClick = {}
-                        )
                     }
                 }
 
-                val visibleClusters = if (request.filesystem == TargetFilesystem.FAT32) {
+                val visibleClusters = if (request.filesystem == TargetFilesystem.FAT32 || request.filesystem == TargetFilesystem.NTFS) {
                     VENTOY_CLUSTER_OPTIONS.filter { it.first <= 64 * 1024 }
                 } else {
                     VENTOY_CLUSTER_OPTIONS
@@ -303,6 +304,14 @@ fun VentoyTab(
                         enabled = !isBusy
                     )
                     Text("*Sejajarkan partisi dengan 4K", style = MaterialTheme.typography.bodyMedium)
+                }
+
+                if (request.filesystem == TargetFilesystem.NTFS) {
+                    Text(
+                        "Catatan: Jika file manager HP tidak dapat membuka NTFS, gunakan exFAT atau tunggu pengelola file USB in-app di Tahap 4.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Text(
@@ -390,7 +399,7 @@ fun VentoyTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Aset bootloader resmi dari proyek Ventoy (GPLv3).",
+                    "Aset bootloader resmi dari proyek Ventoy (GPLv3). Engine NTFS dari ntfs-3g (GPLv2+).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

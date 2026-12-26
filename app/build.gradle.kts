@@ -8,14 +8,29 @@ android {
     namespace = "com.rufusdroid.app"
     compileSdk = 35
 
+    val envNdkVersion = System.getenv("ANDROID_NDK_VERSION")
+    if (!envNdkVersion.isNullOrBlank()) {
+        ndkVersion = envNdkVersion
+    }
+
     defaultConfig {
         applicationId = "com.rufusdroid.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-phase2b"
+        versionCode = 4
+        versionName = "0.4.0-phase3a"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+
+        externalNativeBuild {
+            cmake {
+                cFlags += listOf("-O2", "-D_FILE_OFFSET_BITS=64")
+            }
+        }
     }
 
     buildTypes {
@@ -46,15 +61,12 @@ android {
         noCompress += listOf("gzbin", "bin")
     }
 
-    // Phase 3: uncomment when integrating native libraries (ntfs-3g / libarchive / e2fsprogs)
-    /*
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
             version = "3.22.1"
         }
     }
-    */
 
     testOptions {
         unitTests.all { test ->
@@ -64,6 +76,11 @@ android {
                 showExceptions = true
                 showCauses = true
                 showStackTraces = true
+            }
+            val hostNativeDir = System.getenv("RUFUS_HOST_NATIVE_DIR")
+            if (!hostNativeDir.isNullOrBlank()) {
+                test.systemProperty("java.library.path", hostNativeDir)
+                test.environment("LD_LIBRARY_PATH", hostNativeDir)
             }
         }
     }

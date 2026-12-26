@@ -1,6 +1,7 @@
 package com.rufusdroid.app
 
 import com.rufusdroid.app.engine.FileVentoyAssetProvider
+import com.rufusdroid.app.engine.NativeBridge
 import com.rufusdroid.app.engine.PartitionScheme
 import com.rufusdroid.app.engine.TargetFilesystem
 import com.rufusdroid.app.engine.VentoyAssetMeta
@@ -200,6 +201,40 @@ class VentoyTest {
 
             VentoyInstaller.clean(dev)
             assertNull("Ventoy should no longer be detected after clean", VentoyDetector.detect(dev, meta))
+        }
+    }
+
+    @Test
+    fun ventoy_installMbrNtfsSb_detectsCorrectly() = runTest {
+        val dir = assetsDir()
+        assumeTrue("Ventoy assets not present", File(dir, "meta.properties").exists())
+        if (System.getenv("RUFUS_REQUIRE_NATIVE") == "true") {
+            assertTrue("Native library required in CI: ${NativeBridge.loadError}", NativeBridge.isLoaded)
+        } else {
+            assumeTrue("Native library not loaded", NativeBridge.isLoaded)
+        }
+        val provider = FileVentoyAssetProvider(dir)
+        val meta = provider.loadMeta()!!
+
+        val file = prepareImageFile("ventoy-mbr-ntfs-sb.img")
+        FileMockBlockDevice(file, testBlockCount).use { dev ->
+            VentoyInstaller.install(
+                dev,
+                provider,
+                VentoyRequest(
+                    operation = VentoyOperation.INSTALL,
+                    scheme = PartitionScheme.MBR,
+                    filesystem = TargetFilesystem.NTFS,
+                    secureBoot = true,
+                    align4k = true
+                )
+            )
+            val info = VentoyDetector.detect(dev, meta)
+            assertNotNull("Expected Ventoy NTFS to be detected", info)
+            assertEquals(meta.version, info!!.version)
+            assertEquals(PartitionScheme.MBR, info.scheme)
+            assertEquals(true, info.secureBoot)
+            assertEquals("NTFS", info.part1Fs)
         }
     }
 }

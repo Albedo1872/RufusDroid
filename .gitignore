@@ -16,3 +16,6 @@
 
 # Downloaded automatically during CI build (keeps repo lightweight)
 app/src/main/assets/ventoy/
+
+# Prebuilt native dependencies compiled during CI (keeps repo lightweight)
+app/src/main/cpp/prebuilt/

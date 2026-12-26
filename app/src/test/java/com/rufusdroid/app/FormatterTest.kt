@@ -3,6 +3,8 @@ package com.rufusdroid.app
 import com.rufusdroid.app.engine.DiskFormatter
 import com.rufusdroid.app.engine.ExFatFormatter
 import com.rufusdroid.app.engine.Fat32Formatter
+import com.rufusdroid.app.engine.NativeBridge
+import com.rufusdroid.app.engine.NtfsFormatter
 import com.rufusdroid.app.engine.FormatOperation
 import com.rufusdroid.app.engine.FormatRequest
 import com.rufusdroid.app.engine.PartitionScheme
@@ -11,6 +13,7 @@ import com.rufusdroid.app.usb.FileMockBlockDevice
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -173,5 +176,75 @@ class FormatterTest {
         assertEquals("MY_DISK_1", Fat32Formatter.sanitizeLabel("my_disk_1!").take(9))
         assertEquals("ABCDEFGHIJK", Fat32Formatter.sanitizeLabel("abcdefghijklmno"))
         assertEquals("MyDisk", ExFatFormatter.sanitizeLabel("My<Disk>:"))
+        assertEquals("MyLongNtfsVolumeLabel_1234567890", NtfsFormatter.sanitizeLabel("MyLongNtfsVolumeLabel_1234567890_EXTRA"))
+        assertEquals("Clean", NtfsFormatter.sanitizeLabel("Cl<e>a?n"))
+    }
+
+    private fun requireOrAssumeNative() {
+        if (System.getenv("RUFUS_REQUIRE_NATIVE") == "true") {
+            assertTrue("Native library required in CI: ${NativeBridge.loadError}", NativeBridge.isLoaded)
+        } else {
+            assumeTrue("Native library not loaded: ${NativeBridge.loadError}", NativeBridge.isLoaded)
+        }
+    }
+
+    @Test
+    fun format_mbrNtfs_writesValidBootSector() = runTest {
+        requireOrAssumeNative()
+        val file = prepareImageFile("mbr-ntfs.img")
+        FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
+            DiskFormatter.execute(
+                dev,
+                FormatRequest(
+                    scheme = PartitionScheme.MBR,
+                    filesystem = TargetFilesystem.NTFS,
+                    clusterSizeBytes = 0,
+                    align4k = true,
+                    volumeLabel = "RufusNTFS"
+                )
+            )
+            assertTrue(dev.syncCallCount >= 1)
+        }
+
+        RandomAccessFile(file, "r").use { raf ->
+            val mbr = ByteArray(512).also { raf.readFully(it) }
+            assertEquals(0x07.toByte(), mbr[450])
+
+            raf.seek(2048L * 512L)
+            val boot = ByteArray(512).also { raf.readFully(it) }
+            assertEquals("NTFS    ", String(boot, 3, 8, Charsets.US_ASCII))
+            assertEquals(0x55.toByte(), boot[510])
+            assertEquals(0xAA.toByte(), boot[511])
+            assertEquals(8.toByte(), boot[13]) // 4 KB default cluster
+        }
+    }
+
+    @Test
+    fun format_gptNtfs_32kCluster_writesValidBootSector() = runTest {
+        requireOrAssumeNative()
+        val file = prepareImageFile("gpt-ntfs.img")
+        FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
+            DiskFormatter.execute(
+                dev,
+                FormatRequest(
+                    scheme = PartitionScheme.GPT,
+                    filesystem = TargetFilesystem.NTFS,
+                    clusterSizeBytes = 32 * 1024,
+                    align4k = true,
+                    volumeLabel = "GPT_NTFS_LABEL"
+                )
+            )
+        }
+
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(512L)
+            val gpt = ByteArray(512).also { raf.readFully(it) }
+            assertEquals("EFI PART", String(gpt, 0, 8, Charsets.US_ASCII))
+
+            raf.seek(2048L * 512L)
+            val boot = ByteArray(512).also { raf.readFully(it) }
+            assertEquals("NTFS    ", String(boot, 3, 8, Charsets.US_ASCII))
+            assertEquals(64.toByte(), boot[13]) // 64 * 512 = 32 KB cluster
+        }
     }
 }

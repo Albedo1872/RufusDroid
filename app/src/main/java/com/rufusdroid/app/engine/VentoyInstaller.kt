@@ -73,7 +73,7 @@ object VentoyInstaller {
                 val bootCode = assets.open("boot_mbr.bin").use { it.readBytes() }
                 randomizeGuid(bootCode, meta.mbrGuidOffset, meta.mbrGuidLen)
                 val p1Type = when (request.filesystem) {
-                    TargetFilesystem.EXFAT -> PartitionTableWriter.MBR_TYPE_NTFS_EXFAT
+                    TargetFilesystem.EXFAT, TargetFilesystem.NTFS -> PartitionTableWriter.MBR_TYPE_NTFS_EXFAT
                     TargetFilesystem.FAT32 -> PartitionTableWriter.MBR_TYPE_FAT32_LBA
                 }
                 PartitionTableWriter.writeMbrMulti(
@@ -124,6 +124,15 @@ object VentoyInstaller {
                 device = device,
                 layout = p1Layout,
                 volumeLabel = "VENTOY",
+                requestedClusterBytes = request.clusterSizeBytes,
+                logger = logger
+            ) { frac, msg ->
+                onProgress(0.76f + frac * 0.21f, msg)
+            }
+            TargetFilesystem.NTFS -> NtfsFormatter.format(
+                device = device,
+                layout = p1Layout,
+                volumeLabel = "Ventoy",
                 requestedClusterBytes = request.clusterSizeBytes,
                 logger = logger
             ) { frac, msg ->

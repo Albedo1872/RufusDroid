@@ -51,6 +51,9 @@ def check_fs(base, img, part, fs, suffix):
         run(["fsck.vfat", "-n", "-v", part_img])
     elif fs == "exfat":
         run(["fsck.exfat", "-n", part_img])
+    elif fs == "ntfs":
+        run(["ntfsinfo", "-m", "-f", part_img])
+        run(["ntfsfix", "-n", part_img])
     else:
         raise ValueError(f"Unknown fs: {fs}")
 
@@ -82,6 +85,8 @@ def main():
         ("mbr-exfat.img", "mbr", "exfat"),
         ("gpt-fat32.img", "gpt", "fat32"),
         ("gpt-exfat.img", "gpt", "exfat"),
+        ("mbr-ntfs.img", "mbr", "ntfs"),
+        ("gpt-ntfs.img", "gpt", "ntfs"),
     ]:
         img = os.path.join(base, name)
         assert os.path.exists(img), f"Missing {img}"
@@ -103,6 +108,7 @@ def main():
     ventoy_cases = [
         ("ventoy-mbr-sb.img", "mbr", "exfat", "MBR", True),
         ("ventoy-gpt-sb.img", "gpt", "exfat", "GPT", True),
+        ("ventoy-mbr-ntfs-sb.img", "mbr", "ntfs", "MBR", True),
     ]
     if nosb_supported:
         ventoy_cases.append(("ventoy-mbr-nosb.img", "mbr", "fat32", "MBR", False))

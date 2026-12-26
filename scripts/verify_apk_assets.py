@@ -68,7 +68,17 @@ def main():
             )
             print(f"  OK gzip: {name} ({len(raw)}B -> {len(decompressed)}B)", flush=True)
 
-    print(f"ALL APK VENTOY ASSETS VERIFIED! APK size: {os.path.getsize(apk_path)} bytes", flush=True)
+        # Verify native JNI library for arm64-v8a
+        so_entry = "lib/arm64-v8a/librufusdroid_native.so"
+        assert so_entry in zf.namelist(), f"Missing native library inside APK: {so_entry}"
+        so_head = zf.read(so_entry)[:20]
+        assert so_head[:4] == b"\x7fELF", f"{so_entry} is not an ELF binary"
+        assert so_head[4] == 2, f"{so_entry} is not 64-bit ELF"
+        e_machine = int.from_bytes(so_head[18:20], "little")
+        assert e_machine == 183, f"{so_entry} e_machine={e_machine}, expected 183 (AArch64)"
+        print(f"  OK native: {so_entry} ({zf.getinfo(so_entry).file_size}B, ELF64 AArch64)", flush=True)
+
+    print(f"ALL APK ASSETS & NATIVE LIBS VERIFIED! APK size: {os.path.getsize(apk_path)} bytes", flush=True)
 
 
 if __name__ == "__main__":

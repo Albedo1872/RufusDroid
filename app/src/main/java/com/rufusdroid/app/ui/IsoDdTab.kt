@@ -126,7 +126,7 @@ fun IsoDdTab(
 
                 if (bootSelection == BootSelection.WINDOWS_ISO) {
                     Text(
-                        "Mode ekstrak ISO Windows (UDF + NTFS + UEFI:NTFS + bypass Windows 11) akan hadir di Tahap 3. " +
+                        "Mode ekstrak ISO Windows (UDF + NTFS + UEFI:NTFS + bypass Windows 11) akan hadir di Tahap 3B. " +
                             "Untuk sekarang, gunakan tab Ventoy untuk ISO Windows/multiboot, atau DD Mode untuk ISO Linux.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
