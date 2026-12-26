@@ -177,6 +177,13 @@ class MainActivity : ComponentActivity() {
                             FlashService.startFlash(this@MainActivity, drive.deviceId, iso.uri, verifyMode, highSpeed, persistence)
                         }
                     },
+                    onConfirmWindowsIso = { drive, iso, request, highSpeed ->
+                        confirmActionState = null
+                        lifecycleScope.launch {
+                            activeProbeJobs[drive.deviceId]?.let { job -> if (job.isActive) job.join() }
+                            FlashService.startWindowsIso(this@MainActivity, drive.deviceId, iso.uri, request, highSpeed)
+                        }
+                    },
                     onConfirmFormat = { drive, request, highSpeed ->
                         confirmActionState = null
                         lifecycleScope.launch {

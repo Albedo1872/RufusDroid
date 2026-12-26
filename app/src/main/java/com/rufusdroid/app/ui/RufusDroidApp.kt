@@ -80,7 +80,9 @@ import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.engine.VentoyConfig
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
+import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
 import com.rufusdroid.app.engine.VerifyMode
+import com.rufusdroid.app.engine.WindowsIsoRequest
 import com.rufusdroid.app.service.FlashStateHolder
 import com.rufusdroid.app.service.FlashStatus
 import com.rufusdroid.app.service.FlashUiState
@@ -95,6 +97,7 @@ import java.util.Locale
 
 enum class PendingActionType {
     FLASH,
+    WINDOWS_ISO,
     FORMAT,
     VENTOY_INSTALL,
     VENTOY_UPDATE,
@@ -116,6 +119,7 @@ fun RufusDroidScreen(
     onRequestAction: (UsbDriveInfo, PendingActionType) -> Unit,
     onDismissConfirm: () -> Unit,
     onConfirmFlash: (UsbDriveInfo, SelectedIsoInfo, VerifyMode, Boolean, PersistenceRequest?) -> Unit,
+    onConfirmWindowsIso: (UsbDriveInfo, SelectedIsoInfo, WindowsIsoRequest, Boolean) -> Unit,
     onConfirmFormat: (UsbDriveInfo, FormatRequest, Boolean) -> Unit,
     onConfirmVentoy: (UsbDriveInfo, VentoyRequest, Boolean) -> Unit,
     onCancelOperation: () -> Unit
@@ -132,7 +136,10 @@ fun RufusDroidScreen(
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
     var verifyMode by remember { mutableStateOf(VerifyMode.FIRST_4MB) }
     var highSpeed by remember { mutableStateOf(false) }
+    var bootSelection by remember { mutableStateOf(BootSelection.DISK_OR_ISO) }
     var persistenceRequest by remember { mutableStateOf(PersistenceRequest()) }
+    var windowsRequest by remember { mutableStateOf(WindowsIsoRequest()) }
+    val uefiNtfsAvailable = remember(context) { AndroidUefiNtfsProvider(context.assets).loadMeta() != null }
     var formatRequest by remember { mutableStateOf(FormatRequest()) }
     var ventoyRequest by remember { mutableStateOf(VentoyRequest()) }
     var ventoyConfig by remember { mutableStateOf(VentoyConfig()) }
@@ -214,7 +221,7 @@ fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "v0.5.0 · Non-Root USB Utility",
+                            "v0.6.0 · Non-Root USB Utility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -257,16 +264,20 @@ fun RufusDroidScreen(
 
             when (selectedTab) {
                 0 -> IsoDdTab(
+                    bootSelection = bootSelection,
                     selectedIso = selectedIso,
                     isoTooLarge = isoTooLarge,
                     selectedProbe = selectedProbe,
                     verifyMode = verifyMode,
                     highSpeed = highSpeed,
                     persistence = persistenceRequest,
+                    windowsRequest = windowsRequest,
+                    uefiNtfsAvailable = uefiNtfsAvailable,
                     isBusy = flashState.isActive,
                     canFlash = canFlash,
                     checksumProgress = checksumProgress,
                     checksumResult = checksumResult,
+                    onBootSelectionChange = { bootSelection = it },
                     onPickIso = { isoPickerLauncher.launch(arrayOf("*/*")) },
                     onComputeChecksum = {
                         val iso = selectedIso ?: return@IsoDdTab
@@ -301,7 +312,9 @@ fun RufusDroidScreen(
                     onVerifyModeChange = { verifyMode = it },
                     onHighSpeedChange = { highSpeed = it },
                     onPersistenceChange = { persistenceRequest = it },
+                    onWindowsRequestChange = { windowsRequest = it },
                     onStartFlash = { selectedDrive?.let { onRequestAction(it, PendingActionType.FLASH) } },
+                    onStartWindowsIso = { selectedDrive?.let { onRequestAction(it, PendingActionType.WINDOWS_ISO) } },
                     onCancelOperation = onCancelOperation
                 )
                 1 -> VentoyTab(
@@ -462,6 +475,42 @@ fun RufusDroidScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Ya, Mulai Flash")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onDismissConfirm) { Text("Batal") }
+                }
+            )
+        } else if (confirmAction == PendingActionType.WINDOWS_ISO && selectedIso != null) {
+            val opts = buildList {
+                if (windowsRequest.bypassTpmRamSecureBoot) add("Bypass TPM/RAM/SB")
+                if (windowsRequest.bypassOnlineAccount) add("BypassNRO")
+                if (windowsRequest.disableBitLocker) add("No BitLocker")
+                if (windowsRequest.disableDataCollection) add("No Telemetry")
+                if (windowsRequest.localUsername.isNotBlank()) add("User: ${windowsRequest.localUsername.trim()}")
+            }
+            AlertDialog(
+                onDismissRequest = onDismissConfirm,
+                icon = { Icon(Icons.Default.Warning, contentDescription = null) },
+                title = { Text("Buat USB Windows & Hapus Drive?") },
+                text = {
+                    Text(
+                        "SEMUA DATA pada drive berikut akan hilang permanen:\n\n" +
+                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
+                            "Kapasitas: $capacityLine\n" +
+                            "ISO: ${selectedIso!!.displayName}\n" +
+                            "Layout: ${windowsRequest.scheme.name} · NTFS + UEFI:NTFS\n" +
+                            "Label: ${windowsRequest.volumeLabel.ifBlank { "WIN_INSTALL" }}\n" +
+                            "Opsi: ${opts.ifEmpty { listOf("Standar") }.joinToString(", ")}\n\n" +
+                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onConfirmWindowsIso(selectedDrive, selectedIso!!, windowsRequest, highSpeed) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Ya, Buat USB Windows")
                     }
                 },
                 dismissButton = {

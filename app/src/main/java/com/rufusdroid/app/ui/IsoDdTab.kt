@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -53,41 +54,49 @@ import com.rufusdroid.app.engine.PersistencePartitioner
 import com.rufusdroid.app.engine.PersistencePreset
 import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.SelectedIsoInfo
+import com.rufusdroid.app.engine.PartitionScheme
 import com.rufusdroid.app.engine.VerifyMode
+import com.rufusdroid.app.engine.WindowsIsoRequest
 import com.rufusdroid.app.usb.UsbProbeState
 
 enum class BootSelection(val label: String) {
     DISK_OR_ISO("Disk atau citra ISO (DD)"),
-    WINDOWS_ISO("ISO Windows (Tahap 3B)")
+    WINDOWS_ISO("ISO Windows 10 / 11 (Rufus Mode)")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
 @Composable
 fun IsoDdTab(
+    bootSelection: BootSelection,
     selectedIso: SelectedIsoInfo?,
     isoTooLarge: Boolean,
     selectedProbe: UsbProbeState?,
     verifyMode: VerifyMode,
     highSpeed: Boolean,
     persistence: PersistenceRequest,
+    windowsRequest: WindowsIsoRequest,
+    uefiNtfsAvailable: Boolean,
     isBusy: Boolean,
     canFlash: Boolean,
     checksumProgress: Float?,
     checksumResult: ChecksumResult?,
+    onBootSelectionChange: (BootSelection) -> Unit,
     onPickIso: () -> Unit,
     onComputeChecksum: () -> Unit,
     onCancelChecksum: () -> Unit,
     onVerifyModeChange: (VerifyMode) -> Unit,
     onHighSpeedChange: (Boolean) -> Unit,
     onPersistenceChange: (PersistenceRequest) -> Unit,
+    onWindowsRequestChange: (WindowsIsoRequest) -> Unit,
     onStartFlash: () -> Unit,
+    onStartWindowsIso: () -> Unit,
     onCancelOperation: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
-    var bootSelection by remember { mutableStateOf(BootSelection.DISK_OR_ISO) }
     var bootExpanded by remember { mutableStateOf(false) }
     var presetExpanded by remember { mutableStateOf(false) }
+    var winSchemeExpanded by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Boot Selection & ISO Picker
@@ -118,14 +127,14 @@ fun IsoDdTab(
                         DropdownMenuItem(
                             text = { Text(BootSelection.DISK_OR_ISO.label) },
                             onClick = {
-                                bootSelection = BootSelection.DISK_OR_ISO
+                                onBootSelectionChange(BootSelection.DISK_OR_ISO)
                                 bootExpanded = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("${BootSelection.WINDOWS_ISO.label} — segera hadir") },
+                            text = { Text(BootSelection.WINDOWS_ISO.label) },
                             onClick = {
-                                bootSelection = BootSelection.WINDOWS_ISO
+                                onBootSelectionChange(BootSelection.WINDOWS_ISO)
                                 bootExpanded = false
                             }
                         )
@@ -134,8 +143,8 @@ fun IsoDdTab(
 
                 if (bootSelection == BootSelection.WINDOWS_ISO) {
                     Text(
-                        "Mode ekstrak ISO Windows (UDF + NTFS + UEFI:NTFS + bypass Windows 11) akan hadir di Tahap 3B. " +
-                            "Untuk sekarang, gunakan tab Ventoy untuk ISO Windows/multiboot, atau DD Mode untuk ISO Linux.",
+                        "Mengekstrak ISO Windows (UDF / ISO9660) langsung ke partisi NTFS (mendukung install.wim > 4 GB) " +
+                            "plus bootloader UEFI:NTFS dan opsi autounattend.xml.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -166,7 +175,7 @@ fun IsoDdTab(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    if (meta.isLikelyNonHybridUdf) {
+                    if (meta.isLikelyNonHybridUdf && bootSelection == BootSelection.DISK_OR_ISO) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -177,10 +186,18 @@ fun IsoDdTab(
                                 tint = MaterialTheme.colorScheme.error
                             )
                             Text(
-                                "File ini tampak seperti ISO Windows/UDF non-hybrid. DD Mode tidak bisa mem-boot ISO Windows standar — gunakan tab Ventoy.",
+                                "File ini tampak seperti ISO Windows/UDF non-hybrid. DD Mode tidak bisa mem-boot ISO Windows standar.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.weight(1f)
                             )
+                        }
+                        TextButton(
+                            onClick = { onBootSelectionChange(BootSelection.WINDOWS_ISO) },
+                            enabled = !isBusy,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text("Pindah ke Mode ISO Windows")
                         }
                     }
                 } else {
@@ -402,19 +419,132 @@ fun IsoDdTab(
             }
         }
 
+
+        // Windows 10/11 Installation Options (Rufus Mode)
+        if (bootSelection == BootSelection.WINDOWS_ISO) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Opsi Instalasi Windows", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+
+                    OutlinedTextField(
+                        value = windowsRequest.volumeLabel,
+                        onValueChange = { onWindowsRequestChange(windowsRequest.copy(volumeLabel = it.take(32))) },
+                        enabled = !isBusy,
+                        label = { Text("Label Volume NTFS (maks. 32 karakter)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    ExposedDropdownMenuBox(
+                        expanded = winSchemeExpanded,
+                        onExpandedChange = { if (!isBusy) winSchemeExpanded = it }
+                    ) {
+                        OutlinedTextField(
+                            value = windowsRequest.scheme.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            enabled = !isBusy,
+                            label = { Text("Tabel Partisi") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = winSchemeExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth(),
+                            singleLine = true
+                        )
+                        ExposedDropdownMenu(
+                            expanded = winSchemeExpanded,
+                            onDismissRequest = { winSchemeExpanded = false }
+                        ) {
+                            PartitionScheme.entries.forEach { scheme ->
+                                DropdownMenuItem(
+                                    text = { Text(scheme.label) },
+                                    onClick = {
+                                        onWindowsRequestChange(windowsRequest.copy(scheme = scheme))
+                                        winSchemeExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        "Kustomisasi Windows (autounattend.xml)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    WinOptionCheckbox(
+                        checked = windowsRequest.bypassTpmRamSecureBoot,
+                        enabled = !isBusy,
+                        label = "Hapus syarat 4 GB+ RAM, Secure Boot & TPM 2.0",
+                        onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(bypassTpmRamSecureBoot = it)) }
+                    )
+                    WinOptionCheckbox(
+                        checked = windowsRequest.bypassOnlineAccount,
+                        enabled = !isBusy,
+                        label = "Lewati wajib akun Microsoft (BypassNRO)",
+                        onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(bypassOnlineAccount = it)) }
+                    )
+                    WinOptionCheckbox(
+                        checked = windowsRequest.disableBitLocker,
+                        enabled = !isBusy,
+                        label = "Nonaktifkan enkripsi otomatis BitLocker",
+                        onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(disableBitLocker = it)) }
+                    )
+                    WinOptionCheckbox(
+                        checked = windowsRequest.disableDataCollection,
+                        enabled = !isBusy,
+                        label = "Nonaktifkan pengumpulan data / telemetri",
+                        onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(disableDataCollection = it)) }
+                    )
+
+                    OutlinedTextField(
+                        value = windowsRequest.localUsername,
+                        onValueChange = { onWindowsRequestChange(windowsRequest.copy(localUsername = it.take(20))) },
+                        enabled = !isBusy,
+                        label = { Text("Buat akun lokal (opsional, kosongkan jika tidak)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (!NativeBridge.isLoaded) {
+                        Text(
+                            "Engine native tidak tersedia — mode ISO Windows dinonaktifkan.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (!uefiNtfsAvailable) {
+                        Text(
+                            "Aset bootloader UEFI:NTFS tidak ditemukan di dalam APK.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text(
+                            "Catatan: Mendukung boot UEFI (GPT/MBR) via UEFI:NTFS. Untuk PC Legacy BIOS murni, gunakan tab Ventoy.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         // Options & Flash Action
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Verifikasi Setelah Tulis", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    VerifyMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = verifyMode == mode,
-                            onClick = { onVerifyModeChange(mode) },
-                            enabled = !isBusy,
-                            shape = SegmentedButtonDefaults.itemShape(index, VerifyMode.entries.size)
-                        ) {
-                            Text(mode.label)
+                if (bootSelection == BootSelection.DISK_OR_ISO) {
+                    Text("Verifikasi Setelah Tulis", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        VerifyMode.entries.forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = verifyMode == mode,
+                                onClick = { onVerifyModeChange(mode) },
+                                enabled = !isBusy,
+                                shape = SegmentedButtonDefaults.itemShape(index, VerifyMode.entries.size)
+                            ) {
+                                Text(mode.label)
+                            }
                         }
                     }
                 }
@@ -451,14 +581,26 @@ fun IsoDdTab(
                         Text("Batalkan Proses")
                     }
                 } else {
-                    Button(
-                        onClick = onStartFlash,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = canFlash && bootSelection == BootSelection.DISK_OR_ISO
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Flash ke USB (DD Mode)")
+                    if (bootSelection == BootSelection.WINDOWS_ISO) {
+                        Button(
+                            onClick = onStartWindowsIso,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = canFlash && NativeBridge.isLoaded && uefiNtfsAvailable
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Buat USB Windows (NTFS + UEFI)")
+                        }
+                    } else {
+                        Button(
+                            onClick = onStartFlash,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = canFlash
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Flash ke USB (DD Mode)")
+                        }
                     }
                 }
             }
@@ -490,5 +632,21 @@ private fun ChecksumRow(label: String, value: String, onCopy: () -> Unit) {
             lineHeight = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+@Composable
+private fun WinOptionCheckbox(
+    checked: Boolean,
+    enabled: Boolean,
+    label: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        Text(label, style = MaterialTheme.typography.bodySmall)
     }
 }

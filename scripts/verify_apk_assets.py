@@ -68,6 +68,20 @@ def main():
             )
             print(f"  OK gzip: {name} ({len(raw)}B -> {len(decompressed)}B)", flush=True)
 
+        # Verify UEFI:NTFS assets (Phase 3B)
+        import hashlib
+        uefi_meta_entry = "assets/uefi/meta.properties"
+        uefi_gz_entry = "assets/uefi/uefi-ntfs.img.gzbin"
+        assert uefi_meta_entry in zf.namelist(), f"Missing {uefi_meta_entry}"
+        assert uefi_gz_entry in zf.namelist(), f"Missing {uefi_gz_entry}"
+        umeta = dict(line.strip().split("=", 1) for line in zf.read(uefi_meta_entry).decode().splitlines() if "=" in line)
+        uinfo = zf.getinfo(uefi_gz_entry)
+        assert uinfo.compress_type == zipfile.ZIP_STORED, f"{uefi_gz_entry} should be ZIP_STORED"
+        udec = gzip.decompress(zf.read(uefi_gz_entry))
+        assert len(udec) == int(umeta["size_bytes"]), f"UEFI:NTFS size mismatch"
+        assert hashlib.sha256(udec).hexdigest() == umeta["sha256"], "UEFI:NTFS sha256 mismatch"
+        print(f"  OK gzip: {uefi_gz_entry} ({uinfo.file_size}B -> {len(udec)}B)", flush=True)
+
         # Verify native JNI library for arm64-v8a
         so_entry = "lib/arm64-v8a/librufusdroid_native.so"
         assert so_entry in zf.namelist(), f"Missing native library inside APK: {so_entry}"

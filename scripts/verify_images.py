@@ -119,6 +119,38 @@ def main():
             assert "/ union" in conf, f"Expected '/ union' in /persistence.conf of {name}, got: {conf!r}"
             print(f"  OK /persistence.conf in {name}: {conf.strip()!r}", flush=True)
 
+
+    # 1c. Phase 3B Windows ISO (NTFS + UEFI:NTFS + autounattend.xml)
+    uefi_gz = os.path.join(os.getcwd(), "app/src/main/assets/uefi/uefi-ntfs.img.gzbin")
+    if os.path.exists(uefi_gz) and os.path.exists(os.path.join(base, "win-gpt-ntfs.img")):
+        import gzip
+        expected_uefi = gzip.decompress(open(uefi_gz, "rb").read())
+        for name, scheme, expect_user in [
+            ("win-gpt-ntfs.img", "gpt", True),
+            ("win-mbr-joliet.img", "mbr", False),
+        ]:
+            img = os.path.join(base, name)
+            if not os.path.exists(img):
+                continue
+            parts = check_partition_table(img, scheme)
+            assert len(parts) == 2, f"Expected 2 partitions in {name}, got {len(parts)}"
+            p1_img = check_fs(base, img, parts[0], "ntfs", "p1")
+            p2_img = os.path.join(base, name + ".p2.part")
+            extract_part(img, parts[1]["start"], parts[1]["size"], p2_img)
+            actual_uefi = open(p2_img, "rb").read()
+            assert actual_uefi == expected_uefi, f"UEFI:NTFS partition mismatch in {name}"
+            print(f"  OK UEFI:NTFS partition matches verbatim in {name} ({len(actual_uefi)}B)", flush=True)
+
+            xml = run(["ntfscat", "-f", p1_img, "/autounattend.xml"], capture=True).stdout.decode("utf-8")
+            assert "BypassTPMCheck" in xml, f"Missing BypassTPMCheck in {name} autounattend.xml"
+            if expect_user:
+                assert "<Name>Awan</Name>" in xml, f"Missing local user Awan in {name}"
+            wim = run(["ntfscat", "-f", p1_img, "/sources/install.wim"], capture=True).stdout
+            assert len(wim) == 2 * 1024 * 1024, f"Unexpected install.wim size in {name}: {len(wim)}"
+            efi = run(["ntfscat", "-f", p1_img, "/efi/boot/bootx64.efi"], capture=True).stdout
+            assert len(efi) == 64 * 1024, f"Unexpected bootx64.efi size in {name}: {len(efi)}"
+            print(f"  OK extracted Windows ISO files & autounattend.xml in {name}", flush=True)
+
     # 2. Phase 2B Ventoy images
     ventoy_dir = open(os.path.join(cache_dir, "ventoy_dir.txt"), "r", encoding="utf-8").read().strip()
     expected_version = open(os.path.join(ventoy_dir, "ventoy", "version"), "r", encoding="utf-8").read().strip()

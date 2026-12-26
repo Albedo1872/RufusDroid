@@ -30,6 +30,7 @@ typedef struct RufusBlockContext {
     uint64_t est_total_write_bytes;
     int64_t last_progress_ns;
     const char *progress_label;
+    bool suppress_io_progress;
     bool cancelled;
 } RufusBlockContext;
 
@@ -48,6 +49,7 @@ RufusBlockContext *rufus_block_get_active(void);
 void rufus_block_lock(void);
 void rufus_block_unlock(void);
 void rufus_block_set_progress_hint(RufusBlockContext *ctx, uint64_t est_bytes, const char *label);
+void rufus_block_set_suppress_progress(RufusBlockContext *ctx, bool suppress);
 
 void rufus_block_log(RufusBlockContext *ctx, const char *msg);
 void rufus_block_progress(RufusBlockContext *ctx, float fraction, const char *msg);

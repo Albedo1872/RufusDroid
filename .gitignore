@@ -20,3 +20,4 @@ app/src/main/assets/ventoy/
 # Prebuilt native dependencies compiled during CI (keeps repo lightweight)
 app/src/main/cpp/prebuilt/
 app/src/main/cpp/prebuilt_e2fs/
+app/src/main/assets/uefi/

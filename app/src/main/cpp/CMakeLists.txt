@@ -46,6 +46,8 @@ add_library(rufusdroid_native SHARED
     rufus_block_io.c
     ntfs_jni.c
     ext4_jni.c
+    iso_reader.c
+    winiso_jni.c
     ${MKNTFS_SOURCES}
 )
 
@@ -67,6 +69,8 @@ set_source_files_properties(
     rufus_block_io.c
     ntfs_jni.c
     ext4_jni.c
+    iso_reader.c
+    winiso_jni.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wno-unused-parameter"
 )
 

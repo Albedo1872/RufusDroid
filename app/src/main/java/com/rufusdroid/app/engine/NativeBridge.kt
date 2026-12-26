@@ -65,6 +65,34 @@ class NativeBlockCallback(
     }
 }
 
+/**
+ * Streaming callback wrapping an [ImageSource] for native ISO (UDF/ISO9660) extraction.
+ */
+class NativeIsoSource(
+    private val source: ImageSource,
+    private val onProgressFn: (bytesDone: Long, totalBytes: Long, filesDone: Long, totalFiles: Long, currentPath: String) -> Unit
+) {
+    @Volatile
+    var lastError: Throwable? = null
+        private set
+
+    @Suppress("unused")
+    fun readAt(offset: Long, length: Int, buf: ByteArray): Int {
+        return try {
+            val n = source.readAt(offset, buf, 0, length)
+            if (n < 0) -1 else n
+        } catch (t: Throwable) {
+            lastError = t
+            -1
+        }
+    }
+
+    @Suppress("unused")
+    fun onExtractProgress(bytesDone: Long, totalBytes: Long, filesDone: Long, totalFiles: Long, currentPath: String) {
+        onProgressFn(bytesDone, totalBytes, filesDone, totalFiles, currentPath)
+    }
+}
+
 object NativeBridge {
     val isLoaded: Boolean
     val loadError: String?
@@ -104,6 +132,17 @@ object NativeBridge {
         uuidBytes: ByteArray,
         initialFileName: String?,
         initialFileContent: ByteArray?,
+        callback: NativeBlockCallback
+    ): Int
+
+    @JvmStatic
+    external fun nativeExtractIsoToNtfs(
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        isoSizeBytes: Long,
+        isoSource: NativeIsoSource,
+        unattendXmlBytes: ByteArray?,
         callback: NativeBlockCallback
     ): Int
 

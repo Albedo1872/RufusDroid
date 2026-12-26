@@ -39,6 +39,7 @@ object PartitionTableWriter {
     const val MBR_TYPE_NTFS_EXFAT: Byte = 0x07
     const val MBR_TYPE_FAT32_LBA: Byte = 0x0C
     const val MBR_TYPE_LINUX: Byte = 0x83.toByte()
+    const val MBR_TYPE_EFI_SYSTEM: Byte = 0xEF.toByte()
     private const val MBR_TYPE_GPT_PROTECTIVE: Byte = 0xEE.toByte()
 
     // Microsoft Basic Data Partition GUID: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 (mixed-endian)
@@ -57,6 +58,15 @@ object PartitionTableWriter {
         0x72, 0x47,
         0x8E.toByte(), 0x79,
         0x3D, 0x69, 0xD8.toByte(), 0x47, 0x7D, 0xE4.toByte()
+    )
+
+    // EFI System Partition GUID: C12A7328-F81F-11D2-BA4B-00A0C93EC93B (mixed-endian)
+    val GPT_TYPE_ESP = byteArrayOf(
+        0x28, 0x73, 0x2A, 0xC1.toByte(),
+        0x1F, 0xF8.toByte(),
+        0xD2.toByte(), 0x11,
+        0xBA.toByte(), 0x4B,
+        0x00, 0xA0.toByte(), 0xC9.toByte(), 0x3E, 0xC9.toByte(), 0x3B
     )
 
     private val random = SecureRandom()

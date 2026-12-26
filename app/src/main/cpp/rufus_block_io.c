@@ -143,6 +143,11 @@ void rufus_block_set_progress_hint(RufusBlockContext *ctx, uint64_t est_bytes, c
     if (label) ctx->progress_label = label;
 }
 
+void rufus_block_set_suppress_progress(RufusBlockContext *ctx, bool suppress) {
+    if (!ctx) return;
+    ctx->suppress_io_progress = suppress;
+}
+
 void rufus_block_log(RufusBlockContext *ctx, const char *msg) {
     if (!ctx || !ctx->env || !ctx->callback || !ctx->mid_log || !msg) return;
     char clean[512];
@@ -270,7 +275,7 @@ static int jni_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t co
     }
 
     int64_t now = monotonic_ns();
-    if (now - ctx->last_progress_ns >= 150000000LL) {
+    if (!ctx->suppress_io_progress && now - ctx->last_progress_ns >= 150000000LL) {
         float frac = 0.05f + 0.87f * ((float)ctx->bytes_written / (float)ctx->est_total_write_bytes);
         if (frac > 0.92f) frac = 0.92f;
         rufus_block_progress(ctx, frac, ctx->progress_label ? ctx->progress_label : "Menulis struktur filesystem...");

@@ -399,7 +399,7 @@ fun VentoyTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Aset bootloader resmi dari proyek Ventoy (GPLv3). Engine NTFS dari ntfs-3g (GPLv2+) & ext4 dari e2fsprogs (LGPLv2.1).",
+                    "Aset bootloader resmi dari proyek Ventoy (GPLv3). Engine NTFS dari ntfs-3g (GPLv2+) & ext4 dari e2fsprogs (LGPLv2.1), UEFI:NTFS dari Rufus (GPLv3).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

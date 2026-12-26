@@ -32,7 +32,11 @@ import com.rufusdroid.app.engine.VentoyDetector
 import com.rufusdroid.app.engine.VentoyInstaller
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
+import com.rufusdroid.app.engine.AndroidUefiNtfsProvider
 import com.rufusdroid.app.engine.VerifyMode
+import com.rufusdroid.app.engine.WindowsIsoFlasher
+import com.rufusdroid.app.engine.WindowsIsoPhase
+import com.rufusdroid.app.engine.WindowsIsoRequest
 import com.rufusdroid.app.usb.UsbDriveManager
 import com.rufusdroid.app.usb.UsbProbeState
 import kotlinx.coroutines.CancellationException
@@ -55,6 +59,7 @@ class FlashService : Service() {
         const val ACTION_START = "com.rufusdroid.app.action.START_FLASH"
         const val ACTION_FORMAT = "com.rufusdroid.app.action.START_FORMAT"
         const val ACTION_VENTOY = "com.rufusdroid.app.action.START_VENTOY"
+        const val ACTION_WINDOWS_ISO = "com.rufusdroid.app.action.START_WINDOWS_ISO"
         const val ACTION_CANCEL = "com.rufusdroid.app.action.CANCEL_FLASH"
 
         const val EXTRA_DEVICE_ID = "extra_device_id"
@@ -76,6 +81,11 @@ class FlashService : Service() {
 
         const val EXTRA_VENTOY_OP = "extra_ventoy_op"
         const val EXTRA_VENTOY_SB = "extra_ventoy_sb"
+        const val EXTRA_WIN_BYPASS_TPM = "extra_win_bypass_tpm"
+        const val EXTRA_WIN_BYPASS_NRO = "extra_win_bypass_nro"
+        const val EXTRA_WIN_NO_BITLOCKER = "extra_win_no_bitlocker"
+        const val EXTRA_WIN_NO_TELEMETRY = "extra_win_no_telemetry"
+        const val EXTRA_WIN_LOCAL_USER = "extra_win_local_user"
 
         fun startFlash(
             context: Context,
@@ -129,6 +139,32 @@ class FlashService : Service() {
                 putExtra(EXTRA_FORMAT_CLUSTER, request.clusterSizeBytes)
                 putExtra(EXTRA_VENTOY_SB, request.secureBoot)
                 putExtra(EXTRA_FORMAT_ALIGN4K, request.align4k)
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startWindowsIso(
+            context: Context,
+            deviceId: Int,
+            isoUri: Uri,
+            request: WindowsIsoRequest,
+            highSpeed: Boolean
+        ) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_WINDOWS_ISO
+                data = isoUri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_ISO_URI, isoUri.toString())
+                putExtra(EXTRA_FORMAT_SCHEME, request.scheme.name)
+                putExtra(EXTRA_FORMAT_LABEL, request.volumeLabel)
+                putExtra(EXTRA_FORMAT_CLUSTER, request.clusterSizeBytes)
+                putExtra(EXTRA_WIN_BYPASS_TPM, request.bypassTpmRamSecureBoot)
+                putExtra(EXTRA_WIN_BYPASS_NRO, request.bypassOnlineAccount)
+                putExtra(EXTRA_WIN_NO_BITLOCKER, request.disableBitLocker)
+                putExtra(EXTRA_WIN_NO_TELEMETRY, request.disableDataCollection)
+                putExtra(EXTRA_WIN_LOCAL_USER, request.localUsername)
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -242,6 +278,34 @@ class FlashService : Service() {
                 val req = VentoyRequest(op, scheme, targetFs, cluster, sb, align4k)
                 startForegroundWithNotification("Menyiapkan Ventoy (${op.label})...", 0, indeterminate = true)
                 beginVentoy(deviceId, req, highSpeed)
+            }
+            ACTION_WINDOWS_ISO -> {
+                if (activeJob?.isActive == true) {
+                    FlashStateHolder.log("SERVICE: Proses USB lain masih berjalan.")
+                    return START_NOT_STICKY
+                }
+                val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, -1)
+                val uriStr = intent.getStringExtra(EXTRA_ISO_URI)
+                if (deviceId == -1 || uriStr.isNullOrBlank()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val scheme = intent.getStringExtra(EXTRA_FORMAT_SCHEME)
+                    ?.let { runCatching { PartitionScheme.valueOf(it) }.getOrNull() }
+                    ?: PartitionScheme.GPT
+                val req = WindowsIsoRequest(
+                    scheme = scheme,
+                    volumeLabel = intent.getStringExtra(EXTRA_FORMAT_LABEL) ?: "WIN_INSTALL",
+                    clusterSizeBytes = intent.getIntExtra(EXTRA_FORMAT_CLUSTER, 0),
+                    bypassTpmRamSecureBoot = intent.getBooleanExtra(EXTRA_WIN_BYPASS_TPM, true),
+                    bypassOnlineAccount = intent.getBooleanExtra(EXTRA_WIN_BYPASS_NRO, true),
+                    disableBitLocker = intent.getBooleanExtra(EXTRA_WIN_NO_BITLOCKER, true),
+                    disableDataCollection = intent.getBooleanExtra(EXTRA_WIN_NO_TELEMETRY, false),
+                    localUsername = intent.getStringExtra(EXTRA_WIN_LOCAL_USER) ?: ""
+                )
+                val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
+                startForegroundWithNotification("Menyiapkan USB Windows...", 0, indeterminate = true)
+                beginWindowsIso(deviceId, Uri.parse(uriStr), req, highSpeed)
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
@@ -567,6 +631,110 @@ class FlashService : Service() {
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
                 buildNotification("$doneMsg ($summary)", 100, indeterminate = false, ongoing = false)
+            )
+        }
+    }
+
+    private fun beginWindowsIso(
+        deviceId: Int,
+        isoUri: Uri,
+        request: WindowsIsoRequest,
+        highSpeed: Boolean
+    ) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var extractStartNs = 0L
+            var lastNotifNs = startNs - 400_000_000L
+            var extractedTotal = 0L
+            FlashStateHolder.log("=== MULAI BUAT USB WINDOWS (${request.scheme.name}, NTFS + UEFI:NTFS) ===")
+            FlashStateHolder.updateState {
+                FlashUiState(status = FlashStatus.PREPARING, message = "Membuka ISO Windows & inisialisasi USB...")
+            }
+
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            val assetProvider = AndroidUefiNtfsProvider(assets)
+            SafImageSource.open(contentResolver, isoUri).use { source ->
+                extractedTotal = source.sizeBytes
+                FlashStateHolder.log("ISO: '${source.displayName}' (${Formatters.formatBytes(source.sizeBytes)})")
+                driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                    FlashStateHolder.setProbeState(
+                        deviceId,
+                        UsbProbeState.Ready(
+                            vendor = botDevice.vendor,
+                            product = botDevice.product,
+                            blockSize = botDevice.blockSize,
+                            blockCount = botDevice.blockCount,
+                            capacityBytes = botDevice.capacityBytes
+                        )
+                    )
+                    WindowsIsoFlasher.flash(
+                        source = source,
+                        device = botDevice,
+                        assetProvider = assetProvider,
+                        request = request,
+                        logger = FlashStateHolder::log
+                    ) { p ->
+                        val now = System.nanoTime()
+                        if (p.phase == WindowsIsoPhase.EXTRACTING && p.bytesDone > 0L && extractStartNs == 0L) {
+                            extractStartNs = now
+                        }
+                        if (p.totalBytes > 0L) extractedTotal = p.totalBytes
+                        val status = when (p.phase) {
+                            WindowsIsoPhase.PARTITIONING, WindowsIsoPhase.WRITING_UEFI, WindowsIsoPhase.FORMATTING_NTFS -> FlashStatus.FORMATTING
+                            WindowsIsoPhase.EXTRACTING -> if (p.totalBytes > 0L) FlashStatus.WRITING else FlashStatus.FORMATTING
+                            WindowsIsoPhase.SYNCING -> FlashStatus.SYNCING
+                        }
+                        val speedMBps = if (extractStartNs > 0L && p.bytesDone > 0L) {
+                            val dt = maxOf(0.001, (now - extractStartNs) / 1_000_000_000.0)
+                            (p.bytesDone / (1024.0 * 1024.0)) / dt
+                        } else 0.0
+                        val etaSec = if (speedMBps > 0.01 && p.totalBytes > p.bytesDone) {
+                            ((p.totalBytes - p.bytesDone) / (speedMBps * 1024.0 * 1024.0)).toLong()
+                        } else 0L
+
+                        FlashStateHolder.updateState {
+                            it.copy(
+                                status = status,
+                                customFraction = if (status == FlashStatus.WRITING) null else p.fraction,
+                                bytesProcessed = if (status == FlashStatus.WRITING) p.bytesDone else 0L,
+                                totalBytes = if (status == FlashStatus.WRITING) p.totalBytes else 0L,
+                                isoTotalBytes = source.sizeBytes,
+                                speedMBps = speedMBps,
+                                etaSeconds = etaSec,
+                                message = p.message,
+                                errorMessage = null
+                            )
+                        }
+                        if (now - lastNotifNs >= 500_000_000L || p.phase == WindowsIsoPhase.SYNCING) {
+                            val pct = (p.fraction * 100f).toInt().coerceIn(0, 100)
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("${p.message} ($pct%)", pct, indeterminate = p.phase == WindowsIsoPhase.SYNCING)
+                            )
+                            lastNotifNs = now
+                        }
+                    }
+                }
+            }
+
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val summary = "${request.scheme.name} · NTFS + UEFI:NTFS · ${Formatters.formatBytes(extractedTotal)} · ${Formatters.formatEta(elapsedSec)}"
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = "USB Windows selesai! Siap boot via UEFI.",
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.log("=== USB WINDOWS SUKSES ($summary) ===")
+            notificationManager.notify(
+                NOTIFICATION_ID + 1,
+                buildNotification("USB Windows selesai! ($summary)", 100, indeterminate = false, ongoing = false)
             )
         }
     }
