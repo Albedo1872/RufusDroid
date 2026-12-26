@@ -38,6 +38,7 @@ object PartitionTableWriter {
     const val SECTOR_SIZE = 512
     const val MBR_TYPE_NTFS_EXFAT: Byte = 0x07
     const val MBR_TYPE_FAT32_LBA: Byte = 0x0C
+    const val MBR_TYPE_LINUX: Byte = 0x83.toByte()
     private const val MBR_TYPE_GPT_PROTECTIVE: Byte = 0xEE.toByte()
 
     // Microsoft Basic Data Partition GUID: EBD0A0A2-B9E5-4433-87C0-68B6B72699C7 (mixed-endian)
@@ -47,6 +48,15 @@ object PartitionTableWriter {
         0x33, 0x44,
         0x87.toByte(), 0xC0.toByte(),
         0x68, 0xB6.toByte(), 0xB7.toByte(), 0x26, 0x99.toByte(), 0xC7.toByte()
+    )
+
+    // Linux filesystem data GUID: 0FC63DAF-8483-4772-8E79-3D69D8477DE4 (mixed-endian)
+    val GPT_TYPE_LINUX_FS = byteArrayOf(
+        0xAF.toByte(), 0x3D, 0xC6.toByte(), 0x0F,
+        0x83.toByte(), 0x84.toByte(),
+        0x72, 0x47,
+        0x8E.toByte(), 0x79,
+        0x3D, 0x69, 0xD8.toByte(), 0x47, 0x7D, 0xE4.toByte()
     )
 
     private val random = SecureRandom()
@@ -155,7 +165,8 @@ object PartitionTableWriter {
         device: RawBlockDevice,
         layout: PartitionLayout,
         partitionName: String = "Basic data partition",
-        logger: (String) -> Unit = {}
+        logger: (String) -> Unit = {},
+        typeGuid: ByteArray = GPT_TYPE_BASIC_DATA
     ) {
         require(device.blockSize == SECTOR_SIZE) { "GPT membutuhkan sektor 512 byte." }
         require(device.blockCount >= 128L) { "Drive terlalu kecil untuk GPT." }
@@ -189,7 +200,7 @@ object PartitionTableWriter {
         // 2. Partition Entry Array (128 entries * 128 bytes = 16384 bytes = 32 sectors)
         val entries = ByteArray(128 * 128)
         val ebuf = ByteBuffer.wrap(entries).order(ByteOrder.LITTLE_ENDIAN)
-        GPT_TYPE_BASIC_DATA.copyInto(entries, 0)
+        typeGuid.copyInto(entries, 0)
         randomGuidV4().copyInto(entries, 16)
         ebuf.putLong(32, layout.startLba)
         ebuf.putLong(40, layout.endLbaInclusive)

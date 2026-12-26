@@ -157,6 +157,12 @@ object VentoyDetector {
         if (fat32 == "FAT32   ") return "FAT32"
         val fat16 = String(sec, 54, 8, Charsets.US_ASCII)
         if (fat16.startsWith("FAT")) return fat16.trim()
+        if (startLba + 2L < device.blockCount) {
+            device.readSectors(startLba + 2L, 1, sec, 0)
+            if ((sec[56].toInt() and 0xFF) == 0x53 && (sec[57].toInt() and 0xFF) == 0xEF) {
+                return "ext4"
+            }
+        }
         return null
     }
 }

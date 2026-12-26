@@ -14,7 +14,8 @@ enum class VerifyMode(val label: String, val maxBytes: Long) {
 enum class FlashPhase {
     WRITING,
     SYNCING,
-    VERIFYING
+    VERIFYING,
+    PERSISTENCE
 }
 
 data class FlashProgress(
@@ -33,6 +34,7 @@ class DdFlasher(
         source: ImageSource,
         device: RawBlockDevice,
         verifyFirstBytes: Long = 0L,
+        persistence: PersistenceRequest? = null,
         onProgress: (FlashProgress) -> Unit
     ) {
         val blockSize = device.blockSize
@@ -117,6 +119,38 @@ class DdFlasher(
         val bytesToVerify = minOf(verifyFirstBytes, source.sizeBytes)
         if (bytesToVerify > 0L) {
             verify(source, device, bytesToVerify, alignedChunkBytes, blockSize, onProgress)
+        }
+
+        val activePersistence = persistence?.takeIf { it.isActive }
+        if (activePersistence != null) {
+            coroutineContext.ensureActive()
+            onProgress(
+                FlashProgress(
+                    phase = FlashPhase.PERSISTENCE,
+                    bytesProcessed = 0L,
+                    totalBytes = 100L,
+                    speedMBps = 0.0,
+                    etaSeconds = 0L
+                )
+            )
+            logger("PERSIST: Menambahkan partisi persisten ext4 (${activePersistence.effectiveLabel})...")
+            PersistencePartitioner.appendAndFormat(
+                device = device,
+                isoSizeBytes = source.sizeBytes,
+                request = activePersistence,
+                logger = logger
+            ) { frac, _ ->
+                val pct = (frac * 100f).toLong().coerceIn(0L, 100L)
+                onProgress(
+                    FlashProgress(
+                        phase = FlashPhase.PERSISTENCE,
+                        bytesProcessed = pct,
+                        totalBytes = 100L,
+                        speedMBps = 0.0,
+                        etaSeconds = 0L
+                    )
+                )
+            }
         }
 
         logger("DD: Proses selesai tanpa error.")

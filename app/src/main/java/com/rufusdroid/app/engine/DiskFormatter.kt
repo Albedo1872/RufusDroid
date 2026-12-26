@@ -12,7 +12,8 @@ enum class FormatOperation(val label: String) {
 enum class TargetFilesystem(val label: String) {
     EXFAT("exFAT"),
     FAT32("FAT32"),
-    NTFS("NTFS")
+    NTFS("NTFS"),
+    EXT4("ext4")
 }
 
 data class FormatRequest(
@@ -54,11 +55,22 @@ object DiskFormatter {
                 val type = when (request.filesystem) {
                     TargetFilesystem.EXFAT, TargetFilesystem.NTFS -> PartitionTableWriter.MBR_TYPE_NTFS_EXFAT
                     TargetFilesystem.FAT32 -> PartitionTableWriter.MBR_TYPE_FAT32_LBA
+                    TargetFilesystem.EXT4 -> PartitionTableWriter.MBR_TYPE_LINUX
                 }
                 PartitionTableWriter.writeMbr(device, layout, type, logger)
             }
             PartitionScheme.GPT -> {
-                PartitionTableWriter.writeGpt(device, layout, "Basic data partition", logger)
+                if (request.filesystem == TargetFilesystem.EXT4) {
+                    PartitionTableWriter.writeGpt(
+                        device = device,
+                        layout = layout,
+                        partitionName = "Linux filesystem",
+                        logger = logger,
+                        typeGuid = PartitionTableWriter.GPT_TYPE_LINUX_FS
+                    )
+                } else {
+                    PartitionTableWriter.writeGpt(device, layout, "Basic data partition", logger)
+                }
             }
         }
 
@@ -84,6 +96,14 @@ object DiskFormatter {
                 layout = layout,
                 volumeLabel = request.volumeLabel,
                 requestedClusterBytes = request.clusterSizeBytes,
+                logger = logger,
+                onProgress = onProgress
+            )
+            TargetFilesystem.EXT4 -> Ext4Formatter.format(
+                device = device,
+                layout = layout,
+                volumeLabel = request.volumeLabel,
+                requestedBlockSizeBytes = request.clusterSizeBytes,
                 logger = logger,
                 onProgress = onProgress
             )

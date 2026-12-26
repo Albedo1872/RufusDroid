@@ -54,8 +54,12 @@ def check_fs(base, img, part, fs, suffix):
     elif fs == "ntfs":
         run(["ntfsinfo", "-m", "-f", part_img])
         run(["ntfsfix", "-n", part_img])
+    elif fs == "ext4":
+        run(["dumpe2fs", "-h", part_img])
+        run(["e2fsck", "-fn", part_img])
     else:
         raise ValueError(f"Unknown fs: {fs}")
+    return part_img
 
 
 def check_ventoy_cli(ventoy_dir, img, expected_version, expected_style, expected_sb):
@@ -87,12 +91,33 @@ def main():
         ("gpt-exfat.img", "gpt", "exfat"),
         ("mbr-ntfs.img", "mbr", "ntfs"),
         ("gpt-ntfs.img", "gpt", "ntfs"),
+        ("mbr-ext4.img", "mbr", "ext4"),
+        ("gpt-ext4.img", "gpt", "ext4"),
     ]:
         img = os.path.join(base, name)
         assert os.path.exists(img), f"Missing {img}"
         parts = check_partition_table(img, scheme)
         assert len(parts) == 1, f"Expected 1 partition in {name}, got {len(parts)}"
         check_fs(base, img, parts[0], fs, "p1")
+
+
+    # 1b. Phase 3C persistence partition images
+    for name, scheme, expected_label, check_conf in [
+        ("persist-mbr-debian.img", "mbr", "persistence", True),
+        ("persist-gpt-ubuntu.img", "gpt", "writable", False),
+    ]:
+        img = os.path.join(base, name)
+        assert os.path.exists(img), f"Missing {img}"
+        parts = check_partition_table(img, scheme)
+        assert len(parts) == 2, f"Expected 2 partitions in {name}, got {len(parts)}"
+        p2_img = check_fs(base, img, parts[1], "ext4", "p2")
+        dump = run(["dumpe2fs", "-h", p2_img], capture=True).stdout.decode(errors="replace")
+        m_lbl = re.search(r"Filesystem volume name:\s*(\S+)", dump)
+        assert m_lbl and m_lbl.group(1) == expected_label, f"Label mismatch in {name}: expected {expected_label}, got {m_lbl}"
+        if check_conf:
+            conf = run(["debugfs", "-R", "cat /persistence.conf", p2_img], capture=True).stdout.decode(errors="replace")
+            assert "/ union" in conf, f"Expected '/ union' in /persistence.conf of {name}, got: {conf!r}"
+            print(f"  OK /persistence.conf in {name}: {conf.strip()!r}", flush=True)
 
     # 2. Phase 2B Ventoy images
     ventoy_dir = open(os.path.join(cache_dir, "ventoy_dir.txt"), "r", encoding="utf-8").read().strip()

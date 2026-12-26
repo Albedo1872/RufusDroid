@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,13 +48,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rufusdroid.app.engine.ChecksumResult
 import com.rufusdroid.app.engine.Formatters
+import com.rufusdroid.app.engine.NativeBridge
+import com.rufusdroid.app.engine.PersistencePartitioner
+import com.rufusdroid.app.engine.PersistencePreset
+import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.SelectedIsoInfo
 import com.rufusdroid.app.engine.VerifyMode
 import com.rufusdroid.app.usb.UsbProbeState
 
 enum class BootSelection(val label: String) {
     DISK_OR_ISO("Disk atau citra ISO (DD)"),
-    WINDOWS_ISO("ISO Windows (Tahap 3)")
+    WINDOWS_ISO("ISO Windows (Tahap 3B)")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +70,7 @@ fun IsoDdTab(
     selectedProbe: UsbProbeState?,
     verifyMode: VerifyMode,
     highSpeed: Boolean,
+    persistence: PersistenceRequest,
     isBusy: Boolean,
     canFlash: Boolean,
     checksumProgress: Float?,
@@ -74,12 +80,14 @@ fun IsoDdTab(
     onCancelChecksum: () -> Unit,
     onVerifyModeChange: (VerifyMode) -> Unit,
     onHighSpeedChange: (Boolean) -> Unit,
+    onPersistenceChange: (PersistenceRequest) -> Unit,
     onStartFlash: () -> Unit,
     onCancelOperation: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
     var bootSelection by remember { mutableStateOf(BootSelection.DISK_OR_ISO) }
     var bootExpanded by remember { mutableStateOf(false) }
+    var presetExpanded by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Boot Selection & ISO Picker
@@ -232,6 +240,164 @@ fun IsoDdTab(
                         value = checksumResult.sha256,
                         onCopy = { clipboard.setText(AnnotatedString(checksumResult.sha256)) }
                     )
+                }
+            }
+        }
+
+
+        // Live Linux Persistence Partition (DD Mode)
+        if (bootSelection == BootSelection.DISK_OR_ISO && selectedIso != null && !isoTooLarge) {
+            val readyCap = (selectedProbe as? UsbProbeState.Ready)?.capacityBytes ?: 0L
+            val maxPersistBytes = (readyCap - selectedIso.sizeBytes - PersistencePartitioner.UI_OVERHEAD_BYTES).coerceAtLeast(0L)
+            val minPersistBytes = PersistencePartitioner.UI_MIN_PERSIST_BYTES
+            val canPersist = NativeBridge.isLoaded && maxPersistBytes >= minPersistBytes
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Partisi Persisten (ext4)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (!NativeBridge.isLoaded) {
+                                    "Engine ext4 native tidak tersedia."
+                                } else if (selectedProbe !is UsbProbeState.Ready) {
+                                    "Colok dan deteksi drive USB terlebih dahulu untuk menghitung sisa ruang."
+                                } else if (maxPersistBytes < minPersistBytes) {
+                                    "Sisa ruang di drive tidak cukup untuk partisi persisten."
+                                } else {
+                                    "Simpan perubahan di Live Linux (tersedia ${Formatters.formatBytes(maxPersistBytes)})."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = persistence.enabled && canPersist,
+                            onCheckedChange = { checked ->
+                                val defaultSize = if (persistence.sizeBytes >= minPersistBytes) {
+                                    persistence.sizeBytes.coerceAtMost(maxPersistBytes)
+                                } else {
+                                    minOf(maxPersistBytes, maxOf(minPersistBytes, maxPersistBytes / 2L))
+                                }
+                                onPersistenceChange(
+                                    persistence.copy(
+                                        enabled = checked,
+                                        sizeBytes = defaultSize
+                                    )
+                                )
+                            },
+                            enabled = !isBusy && canPersist
+                        )
+                    }
+
+                    if (persistence.enabled && canPersist) {
+                        val effectiveBytes = if (persistence.useAllRemaining) {
+                            maxPersistBytes
+                        } else {
+                            persistence.sizeBytes.coerceIn(minPersistBytes, maxPersistBytes)
+                        }
+                        val maxMb = (maxPersistBytes / (1024L * 1024L)).toFloat().coerceAtLeast(16f)
+                        val curMb = (effectiveBytes / (1024L * 1024L)).toFloat().coerceIn(16f, maxMb)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Ukuran Partisi", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                Formatters.formatBytes(effectiveBytes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        Slider(
+                            value = curMb,
+                            onValueChange = { mb ->
+                                val steppedMb = ((mb.toLong() + 16L) / 32L).coerceAtLeast(1L) * 32L
+                                val bytes = (steppedMb * 1024L * 1024L).coerceIn(minPersistBytes, maxPersistBytes)
+                                onPersistenceChange(
+                                    persistence.copy(
+                                        sizeBytes = bytes,
+                                        useAllRemaining = bytes >= maxPersistBytes - 32L * 1024L * 1024L
+                                    )
+                                )
+                            },
+                            valueRange = 16f..maxMb,
+                            enabled = !isBusy
+                        )
+
+                        ExposedDropdownMenuBox(
+                            expanded = presetExpanded,
+                            onExpandedChange = { if (!isBusy) presetExpanded = it }
+                        ) {
+                            OutlinedTextField(
+                                value = persistence.preset.displayName,
+                                onValueChange = {},
+                                readOnly = true,
+                                enabled = !isBusy,
+                                label = { Text("Preset Distro") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = presetExpanded) },
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth(),
+                                singleLine = true
+                            )
+                            ExposedDropdownMenu(
+                                expanded = presetExpanded,
+                                onDismissRequest = { presetExpanded = false }
+                            ) {
+                                PersistencePreset.entries.forEach { preset ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(preset.displayName, style = MaterialTheme.typography.bodyMedium)
+                                                Text(
+                                                    preset.description,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            onPersistenceChange(persistence.copy(preset = preset))
+                                            presetExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (persistence.preset == PersistencePreset.CUSTOM) {
+                            OutlinedTextField(
+                                value = persistence.customLabel,
+                                onValueChange = { onPersistenceChange(persistence.copy(customLabel = it.take(16))) },
+                                enabled = !isBusy,
+                                label = { Text("Label Volume ext4 (maks. 16 karakter)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Text(
+                            "Catatan: Karena ISO hybrid bersifat read-only, persistensi hanya aktif otomatis jika ISO menyediakan opsi boot Persistence (atau tambahkan parameter boot manual di GRUB).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!selectedIso.metadata.isHybridMbr) {
+                            Text(
+                                "Peringatan: ISO ini belum terdeteksi sebagai Hybrid MBR. Jika tidak memiliki tabel partisi GPT, penambahan partisi persisten akan gagal.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -170,11 +170,11 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDismissConfirm = { confirmActionState = null },
-                    onConfirmFlash = { drive, iso, verifyMode, highSpeed ->
+                    onConfirmFlash = { drive, iso, verifyMode, highSpeed, persistence ->
                         confirmActionState = null
                         lifecycleScope.launch {
                             activeProbeJobs[drive.deviceId]?.let { job -> if (job.isActive) job.join() }
-                            FlashService.startFlash(this@MainActivity, drive.deviceId, iso.uri, verifyMode, highSpeed)
+                            FlashService.startFlash(this@MainActivity, drive.deviceId, iso.uri, verifyMode, highSpeed, persistence)
                         }
                     },
                     onConfirmFormat = { drive, request, highSpeed ->

@@ -75,6 +75,7 @@ object VentoyInstaller {
                 val p1Type = when (request.filesystem) {
                     TargetFilesystem.EXFAT, TargetFilesystem.NTFS -> PartitionTableWriter.MBR_TYPE_NTFS_EXFAT
                     TargetFilesystem.FAT32 -> PartitionTableWriter.MBR_TYPE_FAT32_LBA
+                    TargetFilesystem.EXT4 -> PartitionTableWriter.MBR_TYPE_LINUX
                 }
                 PartitionTableWriter.writeMbrMulti(
                     device = device,
@@ -134,6 +135,15 @@ object VentoyInstaller {
                 layout = p1Layout,
                 volumeLabel = "Ventoy",
                 requestedClusterBytes = request.clusterSizeBytes,
+                logger = logger
+            ) { frac, msg ->
+                onProgress(0.76f + frac * 0.21f, msg)
+            }
+            TargetFilesystem.EXT4 -> Ext4Formatter.format(
+                device = device,
+                layout = p1Layout,
+                volumeLabel = "Ventoy",
+                requestedBlockSizeBytes = request.clusterSizeBytes,
                 logger = logger
             ) { frac, msg ->
                 onProgress(0.76f + frac * 0.21f, msg)

@@ -51,6 +51,13 @@ private val CLUSTER_OPTIONS = listOf(
     128 * 1024 to "128 KB"
 )
 
+private val EXT4_BLOCK_OPTIONS = listOf(
+    0 to "Otomatis (4 KB)",
+    4 * 1024 to "4 KB",
+    2 * 1024 to "2 KB",
+    1 * 1024 to "1 KB"
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormatTab(
@@ -90,7 +97,11 @@ fun FormatTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                val maxLabelLen = if (request.filesystem == TargetFilesystem.NTFS) 32 else 11
+                val maxLabelLen = when (request.filesystem) {
+                    TargetFilesystem.NTFS -> 32
+                    TargetFilesystem.EXT4 -> 16
+                    else -> 11
+                }
                 OutlinedTextField(
                     value = request.volumeLabel,
                     onValueChange = { onRequestChange(request.copy(volumeLabel = it.take(maxLabelLen))) },
@@ -154,17 +165,27 @@ fun FormatTab(
                         expanded = fsExpanded,
                         onDismissRequest = { fsExpanded = false }
                     ) {
-                        val ntfsAvailable = NativeBridge.isLoaded
+                        val nativeAvailable = NativeBridge.isLoaded
                         TargetFilesystem.entries.forEach { fs ->
-                            val enabled = fs != TargetFilesystem.NTFS || ntfsAvailable
-                            val label = if (!enabled) "NTFS (engine native tidak tersedia)" else fs.label
+                            val needsNative = fs == TargetFilesystem.NTFS || fs == TargetFilesystem.EXT4
+                            val enabled = !needsNative || nativeAvailable
+                            val label = if (!enabled) "${fs.label} (engine native tidak tersedia)" else fs.label
                             DropdownMenuItem(
                                 text = { Text(label) },
                                 enabled = enabled,
                                 onClick = {
-                                    val cap64k = fs == TargetFilesystem.FAT32 || fs == TargetFilesystem.NTFS
-                                    val nextCluster = if (cap64k && request.clusterSizeBytes > 64 * 1024) 0 else request.clusterSizeBytes
-                                    val nextMaxLabel = if (fs == TargetFilesystem.NTFS) 32 else 11
+                                    val nextCluster = when {
+                                        fs == TargetFilesystem.EXT4 && request.clusterSizeBytes !in setOf(0, 1024, 2048, 4096) -> 0
+                                        (fs == TargetFilesystem.FAT32 || fs == TargetFilesystem.NTFS) &&
+                                            (request.clusterSizeBytes > 64 * 1024 || request.clusterSizeBytes in setOf(1024, 2048)) -> 0
+                                        fs == TargetFilesystem.EXFAT && request.clusterSizeBytes in setOf(1024, 2048) -> 0
+                                        else -> request.clusterSizeBytes
+                                    }
+                                    val nextMaxLabel = when (fs) {
+                                        TargetFilesystem.NTFS -> 32
+                                        TargetFilesystem.EXT4 -> 16
+                                        else -> 11
+                                    }
                                     onRequestChange(
                                         request.copy(
                                             filesystem = fs,
@@ -180,10 +201,10 @@ fun FormatTab(
                 }
 
                 // Cluster Size
-                val visibleClusters = if (request.filesystem == TargetFilesystem.FAT32 || request.filesystem == TargetFilesystem.NTFS) {
-                    CLUSTER_OPTIONS.filter { it.first <= 64 * 1024 }
-                } else {
-                    CLUSTER_OPTIONS
+                val visibleClusters = when (request.filesystem) {
+                    TargetFilesystem.EXT4 -> EXT4_BLOCK_OPTIONS
+                    TargetFilesystem.FAT32, TargetFilesystem.NTFS -> CLUSTER_OPTIONS.filter { it.first <= 64 * 1024 }
+                    else -> CLUSTER_OPTIONS
                 }
                 val currentClusterLabel = visibleClusters.firstOrNull { it.first == request.clusterSizeBytes }?.second
                     ?: "Otomatis (Default)"
@@ -197,7 +218,7 @@ fun FormatTab(
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("Ukuran Cluster") },
+                        label = { Text(if (request.filesystem == TargetFilesystem.EXT4) "Ukuran Blok" else "Ukuran Cluster") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = clusterExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -238,6 +259,12 @@ fun FormatTab(
                 if (request.filesystem == TargetFilesystem.NTFS) {
                     Text(
                         "Catatan: Beberapa file manager bawaan Android tidak dapat membuka partisi NTFS secara langsung. NTFS terbaca normal di Windows, Linux, dan Ventoy.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (request.filesystem == TargetFilesystem.EXT4) {
+                    Text(
+                        "Catatan: File manager bawaan Android dan Windows umumnya tidak dapat membuka partisi ext4 secara langsung. Cocok untuk Linux dan partisi persisten Live USB.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

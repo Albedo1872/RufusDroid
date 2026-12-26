@@ -5,7 +5,6 @@
 #include <errno.h>
 #include <getopt.h>
 #include <inttypes.h>
-#include <pthread.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -17,7 +16,6 @@
 #include "types.h"
 #include "logging.h"
 
-static pthread_mutex_t g_mkntfs_mutex = PTHREAD_MUTEX_INITIALIZER;
 static RufusBlockContext g_ctx;
 static jmp_buf g_exit_jmp;
 static volatile int g_exit_active = 0;
@@ -102,12 +100,12 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
 ) {
     (void)clazz;
 
-    pthread_mutex_lock(&g_mkntfs_mutex);
+    rufus_block_lock();
 
     HOST_TRACE("enter bs=%d start=%" PRId64 " count=%" PRId64 " cluster=%d", (int)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount, (int)clusterSizeBytes);
     if (rufus_block_ctx_init(&g_ctx, env, callback, (int32_t)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount) != 0) {
         HOST_TRACE("ctx_init failed");
-        pthread_mutex_unlock(&g_mkntfs_mutex);
+        rufus_block_unlock();
         return -10;
     }
     HOST_TRACE("ctx_init ok");
@@ -208,6 +206,6 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
     rufus_block_set_active(NULL);
     rufus_block_ctx_destroy(&g_ctx);
     HOST_TRACE("exit rc=%d", (int)rc);
-    pthread_mutex_unlock(&g_mkntfs_mutex);
+    rufus_block_unlock();
     return (jint)rc;
 }

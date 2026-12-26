@@ -2,6 +2,12 @@ package com.rufusdroid.app
 
 import com.rufusdroid.app.engine.DiskFormatter
 import com.rufusdroid.app.engine.ExFatFormatter
+import com.rufusdroid.app.engine.Ext4Formatter
+import com.rufusdroid.app.engine.PartitionLayout
+import com.rufusdroid.app.engine.PartitionTableWriter
+import com.rufusdroid.app.engine.PersistencePartitioner
+import com.rufusdroid.app.engine.PersistencePreset
+import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.Fat32Formatter
 import com.rufusdroid.app.engine.NativeBridge
 import com.rufusdroid.app.engine.NtfsFormatter
@@ -178,6 +184,8 @@ class FormatterTest {
         assertEquals("MyDisk", ExFatFormatter.sanitizeLabel("My<Disk>:"))
         assertEquals("MyLongNtfsVolumeLabel_1234567890", NtfsFormatter.sanitizeLabel("MyLongNtfsVolumeLabel_1234567890_EXTRA"))
         assertEquals("Clean", NtfsFormatter.sanitizeLabel("Cl<e>a?n"))
+        assertEquals("MyExt4Label_1234", Ext4Formatter.sanitizeLabel("MyExt4Label_1234_EXTRA"))
+        assertEquals("no_slash", Ext4Formatter.sanitizeLabel("no_/slash"))
     }
 
     private fun requireOrAssumeNative() {
@@ -245,6 +253,119 @@ class FormatterTest {
             val boot = ByteArray(512).also { raf.readFully(it) }
             assertEquals("NTFS    ", String(boot, 3, 8, Charsets.US_ASCII))
             assertEquals(64.toByte(), boot[13]) // 64 * 512 = 32 KB cluster
+        }
+    }
+
+    @Test
+    fun format_mbrExt4_writesValidSuperblock() = runTest {
+        requireOrAssumeNative()
+        val file = prepareImageFile("mbr-ext4.img")
+        FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
+            DiskFormatter.execute(
+                dev,
+                FormatRequest(
+                    scheme = PartitionScheme.MBR,
+                    filesystem = TargetFilesystem.EXT4,
+                    clusterSizeBytes = 0,
+                    align4k = true,
+                    volumeLabel = "RufusExt4_MBR"
+                )
+            )
+            assertTrue(dev.syncCallCount >= 1)
+        }
+
+        RandomAccessFile(file, "r").use { raf ->
+            val mbr = ByteArray(512).also { raf.readFully(it) }
+            assertEquals(0x83.toByte(), mbr[450])
+
+            raf.seek(2048L * 512L + 1024L + 56L)
+            val magic = ByteArray(2).also { raf.readFully(it) }
+            assertEquals(0x53.toByte(), magic[0])
+            assertEquals(0xEF.toByte(), magic[1])
+        }
+    }
+
+    @Test
+    fun format_gptExt4_writesValidSuperblock() = runTest {
+        requireOrAssumeNative()
+        val file = prepareImageFile("gpt-ext4.img")
+        FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
+            DiskFormatter.execute(
+                dev,
+                FormatRequest(
+                    scheme = PartitionScheme.GPT,
+                    filesystem = TargetFilesystem.EXT4,
+                    clusterSizeBytes = 4096,
+                    align4k = true,
+                    volumeLabel = "RufusExt4_GPT"
+                )
+            )
+        }
+
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(512L)
+            val gpt = ByteArray(512).also { raf.readFully(it) }
+            assertEquals("EFI PART", String(gpt, 0, 8, Charsets.US_ASCII))
+
+            raf.seek(2048L * 512L + 1024L + 56L)
+            val magic = ByteArray(2).also { raf.readFully(it) }
+            assertEquals(0x53.toByte(), magic[0])
+            assertEquals(0xEF.toByte(), magic[1])
+        }
+    }
+
+    @Test
+    fun persistence_appendToMbrHybrid_createsExt4WithConf() = runTest {
+        requireOrAssumeNative()
+        val file = prepareImageFile("persist-mbr-debian.img")
+        val isoBytes = 10L * 1024L * 1024L
+        val isoSectors = isoBytes / 512L
+        FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
+            PartitionTableWriter.writeMbr(
+                dev,
+                PartitionLayout(2048L, isoSectors - 2048L),
+                0x17.toByte()
+            )
+            val layout = PersistencePartitioner.appendAndFormat(
+                device = dev,
+                isoSizeBytes = isoBytes,
+                request = PersistenceRequest(
+                    enabled = true,
+                    sizeBytes = 20L * 1024L * 1024L,
+                    preset = PersistencePreset.DEBIAN_KALI
+                )
+            )
+            assertTrue(layout.startLba >= isoSectors)
+            assertTrue(layout.sectorCount >= Ext4Formatter.MIN_EXT4_SECTORS)
+        }
+
+        RandomAccessFile(file, "r").use { raf ->
+            val mbr = ByteArray(512).also { raf.readFully(it) }
+            assertEquals(0x83.toByte(), mbr[446 + 16 + 4])
+        }
+    }
+
+    @Test
+    fun persistence_appendToGptHybrid_expandsAndCreatesExt4() = runTest {
+        requireOrAssumeNative()
+        val file = prepareImageFile("persist-gpt-ubuntu.img")
+        val isoBytes = 12L * 1024L * 1024L
+        val isoSectors = isoBytes / 512L
+        FileMockBlockDevice(file, blockCount = testBlockCount).use { dev ->
+            val p1 = PartitionLayout(2048L, isoSectors - 2048L - 33L)
+            PartitionTableWriter.writeGpt(dev, p1, "ISO_DATA")
+
+            val layout = PersistencePartitioner.appendAndFormat(
+                device = dev,
+                isoSizeBytes = isoBytes,
+                request = PersistenceRequest(
+                    enabled = true,
+                    useAllRemaining = true,
+                    preset = PersistencePreset.UBUNTU
+                )
+            )
+            assertTrue(layout.startLba >= isoSectors)
+            assertTrue(layout.sectorCount >= Ext4Formatter.MIN_EXT4_SECTORS)
         }
     }
 }

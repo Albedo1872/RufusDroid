@@ -85,8 +85,27 @@ object NativeBridge {
     val ntfs3gVersion: String
         get() = if (isLoaded) runCatching { nativeGetNtfs3gVersion() }.getOrDefault("unknown") else "unavailable"
 
+    val e2fsprogsVersion: String
+        get() = if (isLoaded) runCatching { nativeGetE2fsprogsVersion() }.getOrDefault("unknown") else "unavailable"
+
     @JvmStatic
     external fun nativeGetNtfs3gVersion(): String
+
+    @JvmStatic
+    external fun nativeGetE2fsprogsVersion(): String
+
+    @JvmStatic
+    external fun nativeFormatExt4(
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        fsBlockSize: Int,
+        volumeLabel: String,
+        uuidBytes: ByteArray,
+        initialFileName: String?,
+        initialFileContent: ByteArray?,
+        callback: NativeBlockCallback
+    ): Int
 
     @JvmStatic
     external fun nativeFormatNtfs(

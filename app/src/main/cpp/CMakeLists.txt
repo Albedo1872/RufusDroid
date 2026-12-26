@@ -18,6 +18,22 @@ endif()
 add_library(ntfs3g_static STATIC IMPORTED)
 set_target_properties(ntfs3g_static PROPERTIES IMPORTED_LOCATION "${NTFS3G_LIB}")
 
+set(E2FS_ABI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/prebuilt_e2fs/${ANDROID_ABI}")
+set(EXT2FS_LIB "${E2FS_ABI_DIR}/libext2fs.a")
+set(COMERR_LIB "${E2FS_ABI_DIR}/libcom_err.a")
+
+if(NOT EXISTS "${EXT2FS_LIB}" OR NOT EXISTS "${COMERR_LIB}")
+    message(FATAL_ERROR
+        "Missing prebuilt e2fsprogs in ${E2FS_ABI_DIR}. Run: "
+        "python3 scripts/build_e2fsprogs.py --android-abi ${ANDROID_ABI}")
+endif()
+
+add_library(ext2fs_static STATIC IMPORTED)
+set_target_properties(ext2fs_static PROPERTIES IMPORTED_LOCATION "${EXT2FS_LIB}")
+
+add_library(com_err_static STATIC IMPORTED)
+set_target_properties(com_err_static PROPERTIES IMPORTED_LOCATION "${COMERR_LIB}")
+
 set(MKNTFS_SOURCES
     "${PREBUILT_PATCHED_DIR}/mkntfs.c"
     "${PREBUILT_PATCHED_DIR}/attrdef.c"
@@ -29,6 +45,7 @@ set(MKNTFS_SOURCES
 add_library(rufusdroid_native SHARED
     rufus_block_io.c
     ntfs_jni.c
+    ext4_jni.c
     ${MKNTFS_SOURCES}
 )
 
@@ -37,6 +54,7 @@ target_include_directories(rufusdroid_native PRIVATE
     "${PREBUILT_ABI_DIR}/include"
     "${PREBUILT_SRC_DIR}/include/ntfs-3g"
     "${PREBUILT_PATCHED_DIR}"
+    "${E2FS_ABI_DIR}/include"
 )
 
 target_compile_definitions(rufusdroid_native PRIVATE
@@ -48,6 +66,7 @@ target_compile_definitions(rufusdroid_native PRIVATE
 set_source_files_properties(
     rufus_block_io.c
     ntfs_jni.c
+    ext4_jni.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wno-unused-parameter"
 )
 
@@ -64,5 +83,7 @@ target_link_options(rufusdroid_native PRIVATE "-Wl,-z,max-page-size=16384")
 
 target_link_libraries(rufusdroid_native
     ntfs3g_static
+    ext2fs_static
+    com_err_static
     ${log-lib}
 )

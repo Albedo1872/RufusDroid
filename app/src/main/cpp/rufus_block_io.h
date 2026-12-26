@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #define RUFUS_VIRTUAL_DEV_PATH "/dev/rufusdroid-ntfs"
+#define RUFUS_EXT4_DEV_PATH "/dev/rufusdroid-ext4"
 #define RUFUS_IO_CHUNK_BYTES (256 * 1024)
 
 typedef struct RufusBlockContext {
@@ -28,6 +29,7 @@ typedef struct RufusBlockContext {
     uint64_t bytes_written;
     uint64_t est_total_write_bytes;
     int64_t last_progress_ns;
+    const char *progress_label;
     bool cancelled;
 } RufusBlockContext;
 
@@ -43,8 +45,17 @@ int rufus_block_ctx_init(
 void rufus_block_ctx_destroy(RufusBlockContext *ctx);
 void rufus_block_set_active(RufusBlockContext *ctx);
 RufusBlockContext *rufus_block_get_active(void);
+void rufus_block_lock(void);
+void rufus_block_unlock(void);
+void rufus_block_set_progress_hint(RufusBlockContext *ctx, uint64_t est_bytes, const char *label);
 
 void rufus_block_log(RufusBlockContext *ctx, const char *msg);
 void rufus_block_progress(RufusBlockContext *ctx, float fraction, const char *msg);
+bool rufus_block_is_cancelled(RufusBlockContext *ctx);
+
+int64_t rufus_block_pread(RufusBlockContext *ctx, void *buf, int64_t count, int64_t offset);
+int64_t rufus_block_pwrite(RufusBlockContext *ctx, const void *buf, int64_t count, int64_t offset);
+int rufus_block_zero(RufusBlockContext *ctx, int64_t offset, int64_t count);
+int rufus_block_sync(RufusBlockContext *ctx);
 
 #endif /* RUFUS_BLOCK_IO_H */

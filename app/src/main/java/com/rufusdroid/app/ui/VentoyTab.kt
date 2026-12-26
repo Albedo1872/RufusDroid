@@ -224,7 +224,7 @@ fun VentoyTab(
                         onDismissRequest = { fsExpanded = false }
                     ) {
                         val ntfsAvailable = NativeBridge.isLoaded
-                        TargetFilesystem.entries.forEach { fs ->
+                        TargetFilesystem.entries.filter { it != TargetFilesystem.EXT4 }.forEach { fs ->
                             val enabled = fs != TargetFilesystem.NTFS || ntfsAvailable
                             val label = if (!enabled) "NTFS (engine native tidak tersedia)" else fs.label
                             DropdownMenuItem(
@@ -399,7 +399,7 @@ fun VentoyTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "Aset bootloader resmi dari proyek Ventoy (GPLv3). Engine NTFS dari ntfs-3g (GPLv2+).",
+                    "Aset bootloader resmi dari proyek Ventoy (GPLv3). Engine NTFS dari ntfs-3g (GPLv2+) & ext4 dari e2fsprogs (LGPLv2.1).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

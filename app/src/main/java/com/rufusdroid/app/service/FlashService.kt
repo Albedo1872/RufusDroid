@@ -23,6 +23,8 @@ import com.rufusdroid.app.engine.FormatOperation
 import com.rufusdroid.app.engine.FormatRequest
 import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.PartitionScheme
+import com.rufusdroid.app.engine.PersistencePreset
+import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.SafImageSource
 import com.rufusdroid.app.engine.TargetFilesystem
 import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
@@ -59,6 +61,11 @@ class FlashService : Service() {
         const val EXTRA_ISO_URI = "extra_iso_uri"
         const val EXTRA_VERIFY_MODE = "extra_verify_mode"
         const val EXTRA_HIGH_SPEED = "extra_high_speed"
+        const val EXTRA_PERSIST_ENABLED = "extra_persist_enabled"
+        const val EXTRA_PERSIST_SIZE = "extra_persist_size"
+        const val EXTRA_PERSIST_ALL = "extra_persist_all"
+        const val EXTRA_PERSIST_PRESET = "extra_persist_preset"
+        const val EXTRA_PERSIST_LABEL = "extra_persist_label"
 
         const val EXTRA_FORMAT_OP = "extra_format_op"
         const val EXTRA_FORMAT_SCHEME = "extra_format_scheme"
@@ -75,7 +82,8 @@ class FlashService : Service() {
             deviceId: Int,
             isoUri: Uri,
             verifyMode: VerifyMode,
-            highSpeed: Boolean
+            highSpeed: Boolean,
+            persistence: PersistenceRequest? = null
         ) {
             val intent = Intent(context, FlashService::class.java).apply {
                 action = ACTION_START
@@ -85,6 +93,13 @@ class FlashService : Service() {
                 putExtra(EXTRA_ISO_URI, isoUri.toString())
                 putExtra(EXTRA_VERIFY_MODE, verifyMode.name)
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
+                if (persistence != null && persistence.isActive) {
+                    putExtra(EXTRA_PERSIST_ENABLED, true)
+                    putExtra(EXTRA_PERSIST_SIZE, persistence.sizeBytes)
+                    putExtra(EXTRA_PERSIST_ALL, persistence.useAllRemaining)
+                    putExtra(EXTRA_PERSIST_PRESET, persistence.preset.name)
+                    putExtra(EXTRA_PERSIST_LABEL, persistence.customLabel)
+                }
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -159,8 +174,20 @@ class FlashService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
+                val persistence = if (intent.getBooleanExtra(EXTRA_PERSIST_ENABLED, false)) {
+                    val preset = intent.getStringExtra(EXTRA_PERSIST_PRESET)
+                        ?.let { runCatching { PersistencePreset.valueOf(it) }.getOrNull() }
+                        ?: PersistencePreset.UBUNTU
+                    PersistenceRequest(
+                        enabled = true,
+                        sizeBytes = intent.getLongExtra(EXTRA_PERSIST_SIZE, 0L),
+                        useAllRemaining = intent.getBooleanExtra(EXTRA_PERSIST_ALL, false),
+                        preset = preset,
+                        customLabel = intent.getStringExtra(EXTRA_PERSIST_LABEL) ?: preset.defaultLabel
+                    )
+                } else null
                 startForegroundWithNotification("Menyiapkan drive USB...", 0, indeterminate = true)
-                beginFlashing(deviceId, Uri.parse(uriStr), verifyMode, highSpeed)
+                beginFlashing(deviceId, Uri.parse(uriStr), verifyMode, highSpeed, persistence)
             }
             ACTION_FORMAT -> {
                 if (activeJob?.isActive == true) {
@@ -224,7 +251,7 @@ class FlashService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun beginFlashing(deviceId: Int, isoUri: Uri, verifyMode: VerifyMode, highSpeed: Boolean) {
+    private fun beginFlashing(deviceId: Int, isoUri: Uri, verifyMode: VerifyMode, highSpeed: Boolean, persistence: PersistenceRequest?) {
         runWithWakeLock {
             var lastNotifNs = System.nanoTime() - 500_000_000L
             var sourceSizeBytes = 0L
@@ -265,7 +292,8 @@ class FlashService : Service() {
                     flasher.flash(
                         source = source,
                         device = botDevice,
-                        verifyFirstBytes = verifyMode.maxBytes
+                        verifyFirstBytes = verifyMode.maxBytes,
+                        persistence = persistence
                     ) { progress ->
                         val nowNs = System.nanoTime()
                         if (progress.phase == FlashPhase.SYNCING && writeEndNs == 0L) {
@@ -276,6 +304,7 @@ class FlashService : Service() {
                             FlashPhase.WRITING -> FlashStatus.WRITING
                             FlashPhase.SYNCING -> FlashStatus.SYNCING
                             FlashPhase.VERIFYING -> FlashStatus.VERIFYING
+                            FlashPhase.PERSISTENCE -> FlashStatus.FORMATTING
                         }
                         val msg = when (progress.phase) {
                             FlashPhase.WRITING -> "Menulis ke USB..."
@@ -285,6 +314,7 @@ class FlashService : Service() {
                             } else {
                                 "Memverifikasi 4 MB pertama..."
                             }
+                            FlashPhase.PERSISTENCE -> "Membuat partisi persisten ext4..."
                         }
                         FlashStateHolder.updateState {
                             it.copy(
@@ -292,7 +322,7 @@ class FlashService : Service() {
                                 bytesProcessed = progress.bytesProcessed,
                                 totalBytes = progress.totalBytes,
                                 isoTotalBytes = sourceSizeBytes,
-                                customFraction = null,
+                                customFraction = if (progress.phase == FlashPhase.PERSISTENCE) (progress.bytesProcessed / 100f).coerceIn(0f, 1f) else null,
                                 speedMBps = progress.speedMBps,
                                 etaSeconds = progress.etaSeconds,
                                 message = msg,
@@ -306,6 +336,8 @@ class FlashService : Service() {
                             } else 0
                             val notifText = if (progress.phase == FlashPhase.SYNCING) {
                                 "Menyimpan cache ke drive USB..."
+                            } else if (progress.phase == FlashPhase.PERSISTENCE) {
+                                "Membuat partisi persisten ext4... $pct%"
                             } else {
                                 String.format(
                                     Locale.US,

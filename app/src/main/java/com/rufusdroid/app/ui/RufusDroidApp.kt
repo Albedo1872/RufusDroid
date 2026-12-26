@@ -72,6 +72,9 @@ import com.rufusdroid.app.engine.FormatOperation
 import com.rufusdroid.app.engine.FormatRequest
 import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.SafImageSource
+import com.rufusdroid.app.engine.NativeBridge
+import com.rufusdroid.app.engine.PersistencePartitioner
+import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.SelectedIsoInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.engine.VentoyConfig
@@ -112,7 +115,7 @@ fun RufusDroidScreen(
     onEjectDrive: (UsbDriveInfo) -> Unit,
     onRequestAction: (UsbDriveInfo, PendingActionType) -> Unit,
     onDismissConfirm: () -> Unit,
-    onConfirmFlash: (UsbDriveInfo, SelectedIsoInfo, VerifyMode, Boolean) -> Unit,
+    onConfirmFlash: (UsbDriveInfo, SelectedIsoInfo, VerifyMode, Boolean, PersistenceRequest?) -> Unit,
     onConfirmFormat: (UsbDriveInfo, FormatRequest, Boolean) -> Unit,
     onConfirmVentoy: (UsbDriveInfo, VentoyRequest, Boolean) -> Unit,
     onCancelOperation: () -> Unit
@@ -129,6 +132,7 @@ fun RufusDroidScreen(
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
     var verifyMode by remember { mutableStateOf(VerifyMode.FIRST_4MB) }
     var highSpeed by remember { mutableStateOf(false) }
+    var persistenceRequest by remember { mutableStateOf(PersistenceRequest()) }
     var formatRequest by remember { mutableStateOf(FormatRequest()) }
     var ventoyRequest by remember { mutableStateOf(VentoyRequest()) }
     var ventoyConfig by remember { mutableStateOf(VentoyConfig()) }
@@ -210,7 +214,7 @@ fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "v0.4.0 · Non-Root USB Utility",
+                            "v0.5.0 · Non-Root USB Utility",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -258,6 +262,7 @@ fun RufusDroidScreen(
                     selectedProbe = selectedProbe,
                     verifyMode = verifyMode,
                     highSpeed = highSpeed,
+                    persistence = persistenceRequest,
                     isBusy = flashState.isActive,
                     canFlash = canFlash,
                     checksumProgress = checksumProgress,
@@ -295,6 +300,7 @@ fun RufusDroidScreen(
                     },
                     onVerifyModeChange = { verifyMode = it },
                     onHighSpeedChange = { highSpeed = it },
+                    onPersistenceChange = { persistenceRequest = it },
                     onStartFlash = { selectedDrive?.let { onRequestAction(it, PendingActionType.FLASH) } },
                     onCancelOperation = onCancelOperation
                 )
@@ -426,6 +432,11 @@ fun RufusDroidScreen(
         }
 
         if (confirmAction == PendingActionType.FLASH && selectedIso != null) {
+            val readyCap = (probeStates[selectedDrive.deviceId] as? UsbProbeState.Ready)?.capacityBytes ?: 0L
+            val maxPersist = (readyCap - selectedIso!!.sizeBytes - PersistencePartitioner.UI_OVERHEAD_BYTES).coerceAtLeast(0L)
+            val effectivePersistence = persistenceRequest.takeIf {
+                it.isActive && NativeBridge.isLoaded && maxPersist >= PersistencePartitioner.UI_MIN_PERSIST_BYTES
+            }
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Warning, contentDescription = null) },
@@ -437,13 +448,17 @@ fun RufusDroidScreen(
                             "Kapasitas: $capacityLine\n" +
                             "Image: ${selectedIso!!.displayName}\n" +
                             "Ukuran: ${Formatters.formatBytes(selectedIso!!.sizeBytes)}\n" +
-                            "Verifikasi: ${verifyMode.label}\n\n" +
+                            "Verifikasi: ${verifyMode.label}\n" +
+                            if (effectivePersistence != null) {
+                                val pSize = if (effectivePersistence.useAllRemaining) "Semua sisa ruang" else Formatters.formatBytes(effectivePersistence.sizeBytes.coerceAtMost(maxPersist))
+                                "Persistensi: ext4 (${effectivePersistence.effectiveLabel}, $pSize)\n\n"
+                            } else { "\n" } +
                             "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung."
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmFlash(selectedDrive, selectedIso!!, verifyMode, highSpeed) },
+                        onClick = { onConfirmFlash(selectedDrive, selectedIso!!, verifyMode, highSpeed, effectivePersistence) },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Ya, Mulai Flash")
