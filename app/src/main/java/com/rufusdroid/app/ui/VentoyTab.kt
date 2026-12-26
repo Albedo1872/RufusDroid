@@ -110,7 +110,7 @@ fun VentoyTab(
     val needsUpdate = packageMeta != null && diskInfo != null && diskInfo.version != packageMeta.version
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ventoy Multiboot", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
@@ -171,7 +171,7 @@ fun VentoyTab(
             }
         }
 
-        Card(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ExposedDropdownMenuBox(
                     expanded = schemeExpanded,
@@ -406,10 +406,7 @@ fun VentoyTab(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        ) {
+        GlassCard(modifier = Modifier.fillMaxWidth(), subtle = true) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     "Cara pakai setelah Instal:",

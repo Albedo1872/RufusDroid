@@ -15,9 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import com.rufusdroid.app.ui.RufusDroidTheme
+import com.rufusdroid.app.ui.ThemeMode
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private var fsJob: Job? = null
     private var fsLastDeviceId: Int? = null
     private var fsPendingTarget: Pair<Long, String>? = null // (partStartLba, dirPath)
+    private var themeModeState by mutableStateOf(ThemeMode.SYSTEM)
 
     private val probeMutex = Mutex()
     private val activeProbeJobs = mutableMapOf<Int, Job>()
@@ -123,6 +123,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val savedTheme = getSharedPreferences("rufusdroid_prefs", Context.MODE_PRIVATE)
+            .getString("theme_mode", ThemeMode.SYSTEM.name)
+        themeModeState = runCatching { ThemeMode.valueOf(savedTheme ?: "") }.getOrDefault(ThemeMode.SYSTEM)
         driveManager = UsbDriveManager(this)
         ventoyMetaState = AndroidVentoyAssetProvider(assets).loadMeta()
         registerUsbReceivers()
@@ -138,7 +141,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val darkTheme = isSystemInDarkTheme()
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (themeModeState) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
             val view = LocalView.current
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, view)
@@ -146,9 +154,16 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightNavigationBars = !darkTheme
             }
 
-            val colors = if (darkTheme) darkColorScheme() else lightColorScheme()
-            MaterialTheme(colorScheme = colors) {
+            RufusDroidTheme(darkTheme = darkTheme) {
                 RufusDroidScreen(
+                    themeMode = themeModeState,
+                    onThemeModeChange = { next ->
+                        themeModeState = next
+                        getSharedPreferences("rufusdroid_prefs", Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("theme_mode", next.name)
+                            .apply()
+                    },
                     drives = drivesState,
                     selectedDeviceId = selectedDeviceIdState,
                     ventoyPackageMeta = ventoyMetaState,

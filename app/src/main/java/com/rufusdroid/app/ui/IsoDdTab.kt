@@ -100,7 +100,7 @@ fun IsoDdTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Boot Selection & ISO Picker
-        Card(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Pembakar ISO / DD Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
@@ -235,10 +235,7 @@ fun IsoDdTab(
 
                 if (checksumProgress != null) {
                     val pct = (checksumProgress * 100f).toInt()
-                    LinearProgressIndicator(
-                        progress = { checksumProgress },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    PolishedProgressBar(progress = checksumProgress, height = 6.dp)
                     Text(
                         "Menghitung MD5 & SHA-256... $pct%",
                         style = MaterialTheme.typography.labelSmall,
@@ -269,7 +266,7 @@ fun IsoDdTab(
             val minPersistBytes = PersistencePartitioner.UI_MIN_PERSIST_BYTES
             val canPersist = NativeBridge.isLoaded && maxPersistBytes >= minPersistBytes
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -422,7 +419,7 @@ fun IsoDdTab(
 
         // Windows 10/11 Installation Options (Rufus Mode)
         if (bootSelection == BootSelection.WINDOWS_ISO) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Opsi Instalasi Windows", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
@@ -531,7 +528,7 @@ fun IsoDdTab(
         }
 
         // Options & Flash Action
-        Card(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (bootSelection == BootSelection.DISK_OR_ISO) {
                     Text("Verifikasi Setelah Tulis", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)

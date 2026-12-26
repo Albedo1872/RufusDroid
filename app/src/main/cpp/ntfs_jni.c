@@ -20,12 +20,6 @@ static RufusBlockContext g_ctx;
 static jmp_buf g_exit_jmp;
 static volatile int g_exit_active = 0;
 
-#ifdef __ANDROID__
-#define HOST_TRACE(fmt, ...) ((void)0)
-#else
-#define HOST_TRACE(fmt, ...) do { fprintf(stderr, "[ntfs_jni] " fmt "\n", ##__VA_ARGS__); fflush(stderr); } while (0)
-#endif
-
 void rufus_mkntfs_exit(int code) {
     if (g_exit_active) {
         longjmp(g_exit_jmp, code == 0 ? 1000 : code);
@@ -102,13 +96,10 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
 
     rufus_block_lock();
 
-    HOST_TRACE("enter bs=%d start=%" PRId64 " count=%" PRId64 " cluster=%d", (int)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount, (int)clusterSizeBytes);
     if (rufus_block_ctx_init(&g_ctx, env, callback, (int32_t)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount) != 0) {
-        HOST_TRACE("ctx_init failed");
         rufus_block_unlock();
         return -10;
     }
-    HOST_TRACE("ctx_init ok");
 
     char sector_arg[32];
     char start_arg[32];
@@ -184,7 +175,6 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
     optind = 1;
 #endif
 
-    HOST_TRACE("calling rufus_mkntfs_main argc=%d label='%s'", argc, label_arg);
     g_exit_active = 1;
     int jmp_rc = setjmp(g_exit_jmp);
     volatile int rc = -1;
@@ -194,7 +184,6 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
         rc = (jmp_rc == 1000) ? 0 : jmp_rc;
     }
     g_exit_active = 0;
-    HOST_TRACE("rufus_mkntfs_main returned rc=%d jmp_rc=%d cancelled=%d", (int)rc, jmp_rc, (int)g_ctx.cancelled);
 
     if (g_ctx.cancelled) {
         rc = -99;
@@ -205,7 +194,6 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
     ntfs_log_set_handler(ntfs_log_handler_null);
     rufus_block_set_active(NULL);
     rufus_block_ctx_destroy(&g_ctx);
-    HOST_TRACE("exit rc=%d", (int)rc);
     rufus_block_unlock();
     return (jint)rc;
 }

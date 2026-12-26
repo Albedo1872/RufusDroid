@@ -1,5 +1,6 @@
 package com.rufusdroid.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,7 +112,7 @@ fun FileManagerTab(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Header & Partition Selector Card
-        Card(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -166,16 +168,18 @@ fun FileManagerTab(
                         onExpandedChange = { if (!busy) partExpanded = it }
                     ) {
                         OutlinedTextField(
-                            value = sel?.let { "${it.displayTitle} — ${Formatters.formatBytes(it.sizeBytes)}" } ?: "Pilih partisi",
+                            value = sel?.let { "${it.displayTitle} · ${Formatters.formatBytes(it.sizeBytes)}" } ?: "Pilih partisi",
                             onValueChange = {},
                             readOnly = true,
                             enabled = !busy,
                             label = { Text("Partisi Aktif") },
+                            textStyle = MaterialTheme.typography.bodyMedium,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = partExpanded) },
                             modifier = Modifier
                                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth(),
-                            singleLine = true
+                            singleLine = false,
+                            maxLines = 2
                         )
                         ExposedDropdownMenu(
                             expanded = partExpanded,
@@ -200,7 +204,7 @@ fun FileManagerTab(
                         val used = (state.totalBytes - state.freeBytes).coerceAtLeast(0L)
                         val frac = (used.toDouble() / state.totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth())
+                            PolishedProgressBar(progress = frac, height = 6.dp)
                             val lblPart = state.volumeLabel.takeIf { it.isNotBlank() }?.let { "Label: $it · " } ?: ""
                             Text(
                                 "${lblPart}Terpakai ${Formatters.formatBytes(used)} / ${Formatters.formatBytes(state.totalBytes)} (Bebas ${Formatters.formatBytes(state.freeBytes)})",
@@ -215,7 +219,7 @@ fun FileManagerTab(
 
         // Action Bar & Directory Listing Card
         if (hasReadyDrive && NativeBridge.isLoaded && state.selectedPartition?.isSupported == true) {
-            Card(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -307,7 +311,7 @@ fun FileManagerTab(
                         }
                     }
 
-                    if (selectionMode) {
+                    AnimatedVisibility(visible = selectionMode) {
                         val allSelected = selectedNames.size == state.entries.size && state.entries.isNotEmpty()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -540,15 +544,13 @@ private fun FsEntryRow(
     } else {
         entry.name.substringAfterLast('.', "").uppercase().take(4).ifEmpty { "FILE" }
     }
-    val badgeColor = if (entry.isDirectory) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val badgeTextColor = if (entry.isDirectory) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+    val ext = if (entry.isDirectory) "" else entry.name.substringAfterLast('.', "").uppercase()
+    val (badgeColor, badgeTextColor) = when {
+        entry.isDirectory -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        ext in setOf("ISO", "IMG", "WIM", "VHD", "VHDX") -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        ext in setOf("JSON", "XML", "CFG", "CONF", "TXT") -> Color(0x260D8A4B) to LocalRufusGlass.current.statusSuccess
+        ext in setOf("PNG", "JPG", "JPEG", "WEBP") -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Row(

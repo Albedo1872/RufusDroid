@@ -4,10 +4,23 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,11 +35,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -35,6 +52,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +67,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +78,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -67,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rufusdroid.app.BuildConfig
 import com.rufusdroid.app.engine.ChecksumCalculator
 import com.rufusdroid.app.engine.ChecksumResult
 import com.rufusdroid.app.engine.FormatOperation
@@ -113,6 +136,8 @@ enum class PendingActionType {
 @Suppress("DEPRECATION")
 @Composable
 fun RufusDroidScreen(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
     drives: List<UsbDriveInfo>,
     selectedDeviceId: Int?,
     ventoyPackageMeta: VentoyAssetMeta?,
@@ -149,6 +174,14 @@ fun RufusDroidScreen(
     val logs by FlashStateHolder.logs.collectAsStateWithLifecycle()
     val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
     var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
+    var showThemeMenu by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var logExpanded by remember { mutableStateOf(false) }
+    val glass = LocalRufusGlass.current
+
+    LaunchedEffect(flashState.status) {
+        if (flashState.status == FlashStatus.ERROR) logExpanded = true
+    }
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
@@ -261,17 +294,71 @@ fun RufusDroidScreen(
     }
     val canFormat = !flashState.isActive && driveReadyForAction && !fsState.isLoading
 
+    RufusBackdrop {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent,
+                    scrolledContainerColor = Color.Transparent
+                ),
                 title = {
-                    Column {
-                        Text("RufusDroid", fontWeight = FontWeight.Bold)
-                        Text(
-                            "v0.8.0 · Non-Root USB Utility",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        RufusBrandLogo(modifier = Modifier.size(34.dp))
+                        Column {
+                            Text(
+                                "RufusDroid",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                "v0.9.0 · Non-Root USB Utility",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { showThemeMenu = true }) {
+                            ThemeModeIcon(
+                                mode = themeMode,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showThemeMenu,
+                            onDismissRequest = { showThemeMenu = false }
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                DropdownMenuItem(
+                                    text = { Text("Tema: ${mode.label}") },
+                                    leadingIcon = {
+                                        ThemeModeIcon(
+                                            mode = mode,
+                                            tint = if (mode == themeMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    },
+                                    trailingIcon = if (mode == themeMode) {
+                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
+                                    } else null,
+                                    onClick = {
+                                        onThemeModeChange(mode)
+                                        showThemeMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    IconButton(onClick = { showAboutDialog = true }) {
+                        Icon(Icons.Default.Info, contentDescription = "Tentang RufusDroid")
                     }
                 }
             )
@@ -297,19 +384,25 @@ fun RufusDroidScreen(
                 onEject = onEjectDrive
             )
 
-            // 3-Tab Mode Selector
+            // Floating Glass Capsule Tab Selector
             val tabTitles = listOf("ISO / DD", "Ventoy", "Format", "File")
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
-                tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { if (!flashState.isActive) selectedTab = index },
-                        text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    )
-                }
-            }
+            GlassSegmentedTabs(
+                titles = tabTitles,
+                selectedIndex = selectedTab,
+                enabled = !flashState.isActive,
+                onSelect = { selectedTab = it }
+            )
 
-            when (selectedTab) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(220)) { dir * it / 8 } + fadeIn(tween(200)))
+                        .togetherWith(slideOutHorizontally(tween(180)) { -dir * it / 8 } + fadeOut(tween(150)))
+                },
+                label = "tabContent"
+            ) { tab ->
+            when (tab) {
                 0 -> IsoDdTab(
                     bootSelection = bootSelection,
                     selectedIso = selectedIso,
@@ -445,62 +538,123 @@ fun RufusDroidScreen(
                 )
             }
 
+            }
+
             // Progress Card
             ProgressCard(flashState = flashState, onCancel = onCancelOperation)
 
-            // Live Log Viewer
-            Card(modifier = Modifier.fillMaxWidth()) {
+            // Collapsible Live Log Viewer
+            GlassCard(modifier = Modifier.fillMaxWidth(), subtle = !logExpanded) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { logExpanded = !logExpanded },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Live Log (${logs.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Row {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "Live Log",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            StatusPill(
+                                text = "${logs.size}",
+                                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
                                 onClick = { clipboard.setText(AnnotatedString(logs.joinToString("\n"))) },
-                                enabled = logs.isNotEmpty()
+                                enabled = logs.isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
                             ) {
-                                Text("Copy")
+                                Text("Copy", fontSize = 12.sp)
                             }
-                            IconButton(onClick = { FlashStateHolder.clearLogs() }, enabled = logs.isNotEmpty()) {
-                                Icon(Icons.Default.Delete, contentDescription = "Clear log")
+                            IconButton(
+                                onClick = { FlashStateHolder.clearLogs() },
+                                enabled = logs.isNotEmpty(),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Clear log", modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(
+                                onClick = { logExpanded = !logExpanded },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                    contentDescription = if (logExpanded) "Sembunyikan log" else "Tampilkan log",
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
-                    HorizontalDivider()
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(logs.size) {
-                        if (logs.isNotEmpty()) {
-                            listState.animateScrollToItem(logs.lastIndex)
-                        }
+
+                    if (!logExpanded && logs.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val lastLine = logs.last()
+                        Text(
+                            text = lastLine,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = logLineColor(lastLine, glass),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clickable { logExpanded = true }
+                        )
                     }
-                    SelectionContainer {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(190.dp)
-                        ) {
-                            if (logs.isEmpty()) {
-                                item {
-                                    Text(
-                                        "Belum ada log.",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+
+                    AnimatedVisibility(visible = logExpanded) {
+                        Column {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val listState = rememberLazyListState()
+                            LaunchedEffect(logs.size, logExpanded) {
+                                if (logExpanded && logs.isNotEmpty()) {
+                                    listState.animateScrollToItem(logs.lastIndex)
                                 }
-                            } else {
-                                items(logs) { line ->
-                                    Text(
-                                        text = line,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp
-                                    )
+                            }
+                            SelectionContainer {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(190.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(glass.logBg)
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (logs.isEmpty()) {
+                                        item {
+                                            Text(
+                                                "Belum ada log.",
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    } else {
+                                        items(logs) { line ->
+                                            val isHeader = line.contains("===")
+                                            Text(
+                                                text = line,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 10.5.sp,
+                                                lineHeight = 14.sp,
+                                                fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = logLineColor(line, glass)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -508,8 +662,43 @@ fun RufusDroidScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            icon = { RufusBrandLogo(modifier = Modifier.size(40.dp)) },
+            title = { Text("RufusDroid") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Utilitas USB OTG non-root (GPLv3) tanpa iklan.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = glass.divider)
+                    Text("Versi: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
+                    Text("ntfs-3g: ${NativeBridge.ntfs3gVersion}", style = MaterialTheme.typography.bodySmall)
+                    Text("e2fsprogs: ${NativeBridge.e2fsprogsVersion}", style = MaterialTheme.typography.bodySmall)
+                    Text("FAT/exFAT: FatFs R0.15+", style = MaterialTheme.typography.bodySmall)
+                    Text("ISO Reader: UDF 1.02 + ISO9660/Joliet", style = MaterialTheme.typography.bodySmall)
+                    ventoyPackageMeta?.let {
+                        Text("Ventoy paket: v${it.version}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "Komponen pihak ketiga: ntfs-3g (GPLv2+), e2fsprogs (LGPLv2.1), FatFs (BSD-style), Ventoy (GPLv3), UEFI:NTFS (GPLv3).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) { Text("Tutup") }
+            }
+        )
     }
 
     // Modal Loading Dialog while probing/ejecting USB
@@ -716,6 +905,7 @@ fun RufusDroidScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UsbDeviceCard(
     drives: List<UsbDriveInfo>,
@@ -727,7 +917,8 @@ private fun UsbDeviceCard(
     onRequestPermission: (UsbDriveInfo) -> Unit,
     onEject: (UsbDriveInfo) -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val glass = LocalRufusGlass.current
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -754,14 +945,26 @@ private fun UsbDeviceCard(
                 drives.forEach { drive ->
                     val isSelected = drive.deviceId == selectedDeviceId
                     val probe = probeStates[drive.deviceId]
+                    val borderColor by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else glass.divider,
+                        animationSpec = tween(180),
+                        label = "usbBorder"
+                    )
+                    val bgColor by animateColorAsState(
+                        targetValue = if (isSelected) glass.innerSurfaceSelected else glass.innerSurface,
+                        animationSpec = tween(180),
+                        label = "usbBg"
+                    )
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
                             .clickable(enabled = !isBusy) { onSelectDevice(drive.deviceId) },
-                        shape = MaterialTheme.shapes.small,
+                        shape = RoundedCornerShape(14.dp),
+                        color = bgColor,
                         border = BorderStroke(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = borderColor
                         )
                     ) {
                         Column(
@@ -849,24 +1052,34 @@ private fun UsbDeviceCard(
                                 }
                                 probe is UsbProbeState.Ready -> {
                                     Text(
-                                        "Ukuran: ${Formatters.formatDriveCapacity(probe.capacityBytes)} · ${probe.blockSize} B/sektor",
+                                        "${Formatters.formatDriveCapacity(probe.capacityBytes)} · ${probe.blockSize} B/sektor",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
-                                    probe.ventoyInfo?.let { vi ->
-                                        Text(
-                                            vi.summaryBadge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.tertiary
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        StatusPill(
+                                            text = "BOT siap",
+                                            textColor = glass.statusSuccess,
+                                            containerColor = glass.statusSuccessBg
                                         )
+                                        StatusPill(
+                                            text = "Izin aktif",
+                                            textColor = MaterialTheme.colorScheme.primary,
+                                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        )
+                                        probe.ventoyInfo?.let { vi ->
+                                            StatusPill(
+                                                text = vi.summaryBadge,
+                                                textColor = MaterialTheme.colorScheme.tertiary,
+                                                containerColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f)
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        "BOT siap · Izin aktif",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
                                 }
                                 probe is UsbProbeState.Error -> {
                                     Row(
@@ -905,20 +1118,33 @@ private fun UsbDeviceCard(
     }
 }
 
+private fun logLineColor(line: String, glass: RufusGlassPalette): Color {
+    return when {
+        line.contains("ERR") || line.contains("ERROR") || line.contains("GAGAL") -> glass.logError
+        line.contains("WARN") || line.contains("Peringatan") || line.contains("TIMEOUT") || line.contains("STALL") -> glass.logWarn
+        line.contains("SUKSES") || line.contains("Selesai") || line.contains("berhasil") -> glass.logSuccess
+        line.contains("===") -> glass.logHeader
+        else -> glass.logText
+    }
+}
+
 @Composable
 private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
-    Card(
+    val glass = LocalRufusGlass.current
+    val (icon, iconTint) = when (flashState.status) {
+        FlashStatus.DONE -> Icons.Default.CheckCircle to glass.statusSuccess
+        FlashStatus.ERROR -> Icons.Default.Warning to MaterialTheme.colorScheme.error
+        FlashStatus.CANCELLED -> Icons.Default.Warning to glass.statusWarning
+        else -> Icons.Default.Info to if (flashState.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        elevated = flashState.isActive || flashState.status == FlashStatus.DONE || flashState.status == FlashStatus.ERROR
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val icon = when (flashState.status) {
-                    FlashStatus.DONE -> Icons.Default.CheckCircle
-                    FlashStatus.ERROR, FlashStatus.CANCELLED -> Icons.Default.Warning
-                    else -> Icons.Default.Info
-                }
-                Icon(icon, contentDescription = null)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
                 Text(
                     flashState.message,
                     style = MaterialTheme.typography.bodyMedium,
@@ -930,7 +1156,8 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                 if (flashState.isActive) {
                     TextButton(
                         onClick = onCancel,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(30.dp)
                     ) {
                         Text("Batalkan", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                     }
@@ -938,11 +1165,11 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
             }
 
             if (flashState.status == FlashStatus.PREPARING || flashState.status == FlashStatus.SYNCING) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                PolishedProgressBar(progress = null)
             } else if (flashState.customFraction != null || flashState.totalBytes > 0L) {
-                LinearProgressIndicator(
-                    progress = { flashState.progressFraction },
-                    modifier = Modifier.fillMaxWidth()
+                PolishedProgressBar(
+                    progress = flashState.progressFraction,
+                    color = if (flashState.status == FlashStatus.DONE) glass.statusSuccess else MaterialTheme.colorScheme.primary
                 )
             }
 
@@ -962,7 +1189,8 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                         text = "100% · $summary",
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -971,7 +1199,8 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                     Text(
                         text = "$pct%",
                         style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 FlashStatus.SYNCING -> {
@@ -980,7 +1209,8 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                         Text(
                             text = "100% · ${Formatters.formatBytes(total)} · sync...",
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1001,7 +1231,8 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

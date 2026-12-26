@@ -72,7 +72,7 @@ fun FormatTab(
     var fsExpanded by remember { mutableStateOf(false) }
     var clusterExpanded by remember { mutableStateOf(false) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Format & Wipe Drive USB", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
