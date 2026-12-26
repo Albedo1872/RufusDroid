@@ -54,7 +54,7 @@ set_source_files_properties(
 # Upstream ntfsprogs sources contain legacy patterns; silence benign warnings
 set_source_files_properties(
     ${MKNTFS_SOURCES}
-    PROPERTIES COMPILE_OPTIONS "-w"
+    PROPERTIES COMPILE_OPTIONS "-w;-Wno-error=incompatible-function-pointer-types;-Wno-error=implicit-function-declaration;-Wno-error=int-conversion"
 )
 
 find_library(log-lib log)

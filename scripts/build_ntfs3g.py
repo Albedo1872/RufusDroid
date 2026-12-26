@@ -47,6 +47,18 @@ def run(cmd, cwd=None, env=None, check=True):
     return subprocess.run(cmd, cwd=cwd, env=env, check=check)
 
 
+def run_configure(cmd, cwd, env):
+    res = run(cmd, cwd=cwd, env=env, check=False)
+    if res.returncode != 0:
+        cfg_log = os.path.join(cwd, "config.log")
+        if os.path.isfile(cfg_log):
+            print(f"--- tail of {cfg_log} ---", flush=True)
+            lines = open(cfg_log, "r", encoding="utf-8", errors="replace").read().splitlines()
+            print("\n".join(lines[-80:]), flush=True)
+            print(f"--- end {cfg_log} ---", flush=True)
+        raise subprocess.CalledProcessError(res.returncode, cmd)
+
+
 def find_ndk():
     for var in ("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME"):
         val = os.environ.get(var)
@@ -337,7 +349,7 @@ def build_android_abi(src_dir, build_root, out_abi_dir, abi, api_level=26):
         "ac_cv_func_realloc_0_nonnull": "yes",
     })
 
-    run(
+    run_configure(
         [os.path.join(src_dir, "configure"), f"--host={host_triple}"] + CONFIGURE_COMMON_FLAGS,
         cwd=bdir,
         env=env,
@@ -363,8 +375,8 @@ def build_host(src_dir, build_root, prebuilt_host_dir, patched_dir, cpp_dir, hos
             shutil.rmtree(bdir)
         os.makedirs(bdir, exist_ok=True)
         env = os.environ.copy()
-        env.update({"CFLAGS": "-fPIC -O2 -D_FILE_OFFSET_BITS=64 -Wno-error=incompatible-function-pointer-types"})
-        run([os.path.join(src_dir, "configure")] + CONFIGURE_COMMON_FLAGS, cwd=bdir, env=env)
+        env.update({"CFLAGS": "-fPIC -O2 -std=gnu11 -D_FILE_OFFSET_BITS=64 -Wno-error=incompatible-pointer-types"})
+        run_configure([os.path.join(src_dir, "configure")] + CONFIGURE_COMMON_FLAGS, cwd=bdir, env=env)
         run(["make", "-C", "libntfs-3g", f"-j{os.cpu_count() or 2}"], cwd=bdir, env=env)
         built_lib = os.path.join(bdir, "libntfs-3g", ".libs", "libntfs-3g.a")
         os.makedirs(os.path.join(prebuilt_host_dir, "include"), exist_ok=True)
@@ -402,7 +414,8 @@ def build_host(src_dir, build_root, prebuilt_host_dir, patched_dir, cpp_dir, hos
 
     cmd = (
         ["gcc", "-shared", "-fPIC", "-O2", "-std=gnu11", "-DHAVE_CONFIG_H", "-D_FILE_OFFSET_BITS=64",
-         "-Wno-pointer-sign", "-Wno-sign-compare", "-Wno-deprecated-declarations", "-Wno-format-security"]
+         "-Wno-pointer-sign", "-Wno-sign-compare", "-Wno-deprecated-declarations", "-Wno-format-security",
+         "-Wno-error=incompatible-pointer-types", "-Wno-error=implicit-function-declaration", "-Wno-error=int-conversion"]
         + includes
         + sources
         + [out_lib, "-lpthread", "-o", so_path]
