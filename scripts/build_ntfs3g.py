@@ -151,6 +151,49 @@ def inject_hooks_include(code):
     return '#include "rufus_mkntfs_hooks.h"\n' + code
 
 
+def _strip_inline_comments(s):
+    """Strip single-line /* ... */ and // ... comments outside quotes."""
+    out = []
+    i = 0
+    in_str = False
+    in_chr = False
+    while i < len(s):
+        ch = s[i]
+        nxt = s[i + 1] if i + 1 < len(s) else ""
+        if in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(s):
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+        elif in_chr:
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(s):
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == "'":
+                in_chr = False
+        else:
+            if ch == "/" and nxt == "/":
+                break
+            if ch == "/" and nxt == "*":
+                end = s.find("*/", i + 2)
+                if end < 0:
+                    break
+                i = end + 2
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch == "'":
+                in_chr = True
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def build_reset_statics_fn(mkntfs_code):
     """
     Scan file-scope non-const static variables in mkntfs.c and emit a helper
@@ -163,20 +206,12 @@ def build_reset_statics_fn(mkntfs_code):
     pp_depth = 0
     in_block_comment = False
 
-    # Match simple single-line top-level static variable declarations:
-    # static <type> [*]<name> [= <simple_scalar>];
-    pat = re.compile(
-        r"^static\s+(?!const\b)(?!inline\b)"
-        r"((?:struct|enum|union)\s+\w+\s+|(?:unsigned|signed|long|short)\s+)*"
-        r"[\w_]+\s*(?:\*\s*)*"
-        r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
-        r"(?:\s*=\s*(?P<init>NULL|0|FALSE|TRUE|-?\d+U?L?L?))?"
-        r"\s*;\s*(?:/\*.*\*/\s*)?(?://.*)?$"
-    )
+    scalar_re = re.compile(r"^(NULL|0|FALSE|TRUE|-?\d+U?L?L?)$")
+    name_re = re.compile(r"[\s\*]([A-Za-z_][A-Za-z0-9_]*)\s*$")
+    static_re = re.compile(r"^static[\s]+(?!const\b)(?!inline\b)")
 
     for lineno, line in enumerate(mkntfs_code.splitlines(), 1):
         s = line
-        # Track block comments & braces coarsely to stay at top-level
         if in_block_comment:
             end_idx = s.find("*/")
             if end_idx >= 0:
@@ -194,19 +229,34 @@ def build_reset_statics_fn(mkntfs_code):
             continue
 
         if brace_depth == 0 and pp_depth == 0:
-            # Strip trailing inline comment for matching
-            m = pat.match(s)
-            if m and "(" not in s.split("=")[0]:
-                name = m.group("name")
-                init = m.group("init")
-                if name not in seen and (name == "opts" or name.startswith("g_")):
-                    seen.add(name)
-                    if init is None:
-                        resets.append(f"    memset(&{name}, 0, sizeof({name}));")
-                    else:
-                        resets.append(f"    {name} = {init};")
-                elif name not in seen:
-                    skipped.append(f"{lineno}:{name}")
+            decl = _strip_inline_comments(s).strip()
+            if (
+                static_re.match(decl)
+                and decl.endswith(";")
+                and "{" not in decl
+                and "}" not in decl
+            ):
+                body = decl[:-1].strip()
+                if "=" in body:
+                    lhs, rhs = body.split("=", 1)
+                    rhs = rhs.strip()
+                else:
+                    lhs, rhs = body, None
+                lhs = lhs.strip()
+                if "(" not in lhs and "," not in lhs and "[" not in lhs:
+                    m_name = name_re.search(lhs)
+                    if m_name:
+                        name = m_name.group(1)
+                        if name not in seen and (name == "opts" or name.startswith("g_")):
+                            seen.add(name)
+                            if rhs is not None and scalar_re.match(rhs):
+                                resets.append(f"    {name} = {rhs};")
+                            else:
+                                resets.append(f"    memset(&{name}, 0, sizeof({name}));")
+                        elif name not in seen:
+                            skipped.append(f"{lineno}:{name}")
+                else:
+                    skipped.append(f"{lineno}:<complex:{lhs[:40]}>")
 
         # Update brace depth ignoring simple string literals and comments
         i = 0
@@ -249,17 +299,34 @@ def build_reset_statics_fn(mkntfs_code):
                     brace_depth = max(0, brace_depth - 1)
             i += 1
 
-    # Always reset `opts` (which may be declared as `static struct mkntfs_options { ... } opts;`)
+    # Always reset `opts` (declared as `static struct mkntfs_options { ... } opts;`)
     if "opts" not in seen and re.search(r"\bopts\b", mkntfs_code):
         seen.add("opts")
         resets.insert(0, "    memset(&opts, 0, sizeof(opts));")
 
+    required_globals = {
+        "opts",
+        "g_buf",
+        "g_upcaseinfo",
+        "g_allocation",
+        "g_vol",
+        "g_mft_lcn",
+        "g_mftmirr_lcn",
+        "g_logfile_lcn",
+        "g_mft_zone_end",
+        "g_num_bad_blocks",
+        "g_bad_blocks",
+    }
+    missing = sorted(required_globals - seen)
+    assert not missing, f"Failed to detect required mkntfs globals: {missing} (found: {sorted(seen)})"
+    bogus = sorted(n for n in seen if len(n) <= 2)
+    assert not bogus, f"Suspicious short static names detected: {bogus}"
+
     print(f"mkntfs reset statics ({len(resets)}): {', '.join(sorted(seen))}", flush=True)
     if skipped:
         print(f"mkntfs skipped non-global statics ({len(skipped)}): {', '.join(skipped)}", flush=True)
-    body = "\n".join(resets)
-    return f"\nvoid rufus_mkntfs_reset_statics(void) {{\n{body}\n}}\n"
-
+    fn_body = "\n".join(resets)
+    return f"\nvoid rufus_mkntfs_reset_statics(void) {{\n{fn_body}\n}}\n"
 
 def prepare_patched_ntfsprogs(src_dir, out_dir):
     ntfsprogs_src = os.path.join(src_dir, "ntfsprogs")
