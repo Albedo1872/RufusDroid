@@ -11,7 +11,7 @@ import java.util.zip.CRC32
  */
 object VentoyDetector {
     private const val EXPECTED_VTOYEFI_SECTORS = 65536L
-    private val VERSION_REGEX = Regex("VENTOY_VERSION\\s*=\\s*\"?([0-9]+\\.[0-9]+\\.[0-9A-Za-z._-]+)\"?")
+    private val VERSION_REGEX = Regex("VENTOY_VERSION\\s*=\\s*[\"']?([0-9]+\\.[0-9]+\\.[0-9A-Za-z._-]+)[\"']?")
 
     fun detect(device: RawBlockDevice, meta: VentoyAssetMeta? = null): VentoyDiskInfo? {
         if (device.blockSize != 512 || device.blockCount < EXPECTED_VTOYEFI_SECTORS + 2048L) {
@@ -121,8 +121,9 @@ object VentoyDetector {
             val v = String(bytes, Charsets.US_ASCII).trim()
             if (v.isNotEmpty() && v.length <= 32) return v
         }
-        fat.readFile("/grub/grub.cfg", maxBytes = 64 * 1024)?.let { bytes ->
-            val text = String(bytes, Charsets.UTF_8)
+        for (path in listOf("/grub/grub.cfg", "/grub/ventoy.cfg", "/grub/menu.cfg")) {
+            val bytes = fat.readFile(path, maxBytes = 4 * 1024 * 1024) ?: continue
+            val text = String(bytes, Charsets.ISO_8859_1)
             VERSION_REGEX.find(text)?.groupValues?.getOrNull(1)?.let { return it }
         }
         return null
@@ -140,6 +141,8 @@ object VentoyDetector {
             }
         }
         if (fat.fileExists("/ENROLL_THIS_KEY_IN_MOKMANAGER.cer")) return true
+        if (fat.fileExists("/EFI/BOOT/mmx64.efi")) return true
+        if (fat.fileExists("/EFI/BOOT/grubx64_real.efi")) return true
         if (fat.fileExists("/EFI/BOOT/grubx64.efi")) return true
         return false
     }

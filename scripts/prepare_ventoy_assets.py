@@ -281,6 +281,13 @@ def main():
     sb_files = set(f.replace("::", "") for f in mdir_list(efi_sb_file, "::/") + mdir_list(efi_sb_file, "::/EFI/BOOT"))
     nosb_files = set(f.replace("::", "") for f in mdir_list(efi_nosb_file, "::/") + mdir_list(efi_nosb_file, "::/EFI/BOOT"))
     print("SB-only files:", sorted(sb_files - nosb_files), flush=True)
+    print("VTOYEFI /ventoy:", mdir_list(efi_sb_file, "::/ventoy"), flush=True)
+    grub_cfg = mcopy_bytes(efi_sb_file, "::/grub/grub.cfg")
+    if grub_cfg:
+        mv = re.search(rb"VENTOY_VERSION\s*=[^\r\n]*", grub_cfg)
+        print(f"VTOYEFI /grub/grub.cfg: {len(grub_cfg)} bytes, match={mv.group(0) if mv else None} at offset={mv.start() if mv else -1}", flush=True)
+    else:
+        print("VTOYEFI /grub/grub.cfg: NOT FOUND", flush=True)
 
     # 5. Write output assets
     if os.path.exists(out_dir):

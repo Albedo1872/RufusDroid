@@ -126,20 +126,33 @@ class Fat16Reader private constructor(
 
     private fun readClusterChain(firstCluster: Int, maxBytes: Int): ByteArray {
         val clusterBytes = sectorsPerCluster * bytesPerSector
+        val maxRunClusters = maxOf(1, 128 / sectorsPerCluster) // up to 64 KB per SCSI READ
         val out = ByteArray(maxBytes)
-        val tmp = ByteArray(clusterBytes)
+        val tmp = ByteArray(maxRunClusters * clusterBytes)
         var written = 0
         var cluster = firstCluster
         var guard = 0
         while (written < maxBytes && cluster >= 2 && guard < 16384) {
+            val runStart = cluster
+            var runClusters = 1
             guard++
-            val lba = dataStartLba + (cluster - 2L) * sectorsPerCluster
-            if (lba + sectorsPerCluster > device.blockCount) break
-            device.readSectors(lba, sectorsPerCluster, tmp, 0)
-            val copyLen = minOf(clusterBytes, maxBytes - written)
+            var next = nextCluster(cluster)
+            while (next == runStart + runClusters &&
+                runClusters < maxRunClusters &&
+                written + runClusters * clusterBytes < maxBytes &&
+                guard < 16384
+            ) {
+                runClusters++
+                guard++
+                next = nextCluster(runStart + runClusters - 1)
+            }
+            val lba = dataStartLba + (runStart - 2L) * sectorsPerCluster
+            val sectors = runClusters * sectorsPerCluster
+            if (lba + sectors > device.blockCount) break
+            device.readSectors(lba, sectors, tmp, 0)
+            val copyLen = minOf(runClusters * clusterBytes, maxBytes - written)
             tmp.copyInto(out, written, 0, copyLen)
             written += copyLen
-            val next = nextCluster(cluster)
             if (next < 0) break
             cluster = next
         }
