@@ -45,11 +45,14 @@ static int e4_open(RufusBlockContext *ctx, bool rw, ext2_filsys *out_fs) {
 
 static int e4_close(RufusBlockContext *ctx, ext2_filsys *fs, bool dirty) {
     if (!*fs) return 0;
-    if (dirty) {
-        (*fs)->super->s_wtime = (uint32_t)time(NULL);
-        ext2fs_mark_super_dirty(*fs);
-        ext2fs_set_gdt_csum(*fs);
+    if (!dirty || (ctx && (ctx->cancelled || ctx->io_failed))) {
+        ext2fs_free(*fs);
+        *fs = NULL;
+        return 0;
     }
+    (*fs)->super->s_wtime = (uint32_t)time(NULL);
+    ext2fs_mark_super_dirty(*fs);
+    ext2fs_set_gdt_csum(*fs);
     errcode_t err = ext2fs_close_free(fs);
     if (err) {
         e4_log_err(ctx, "ext2fs_close_free", err);

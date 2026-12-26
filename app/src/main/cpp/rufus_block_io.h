@@ -49,6 +49,7 @@ typedef struct RufusBlockContext {
     const char *progress_label;
     bool suppress_io_progress;
     bool cancelled;
+    bool io_failed;
 
     RufusWbSlot wb[RUFUS_WB_SLOTS];
     uint64_t wb_seq;

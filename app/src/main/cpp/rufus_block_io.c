@@ -117,7 +117,7 @@ int rufus_block_ctx_init(
 
 void rufus_block_ctx_destroy(RufusBlockContext *ctx) {
     if (!ctx) return;
-    if (!ctx->cancelled && ctx->env && ctx->callback && ctx->transfer_buf) {
+    if (!ctx->cancelled && !ctx->io_failed && ctx->env && ctx->callback && ctx->transfer_buf) {
         (void)rufus_block_flush(ctx);
     }
     for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
@@ -212,6 +212,7 @@ bool rufus_block_is_cancelled(RufusBlockContext *ctx) {
 }
 
 static int jni_read_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, uint8_t *dst) {
+    if (ctx->io_failed) { errno = EIO; return -1; }
     if (rufus_block_is_cancelled(ctx)) {
         errno = ECANCELED;
         return -1;
@@ -234,6 +235,7 @@ static int jni_read_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t cou
         );
         if ((*ctx->env)->ExceptionCheck(ctx->env) || rc != 0) {
             if ((*ctx->env)->ExceptionCheck(ctx->env)) (*ctx->env)->ExceptionClear(ctx->env);
+            ctx->io_failed = true;
             errno = EIO;
             return -1;
         }
@@ -251,6 +253,7 @@ static int jni_read_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t cou
 }
 
 static int jni_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, const uint8_t *src) {
+    if (ctx->io_failed) { errno = EIO; return -1; }
     int32_t max_sectors = RUFUS_IO_CHUNK_BYTES / ctx->block_size;
     int64_t cur = rel_lba;
     int32_t rem = count;
@@ -279,6 +282,7 @@ static int jni_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t co
         );
         if ((*ctx->env)->ExceptionCheck(ctx->env) || rc != 0) {
             if ((*ctx->env)->ExceptionCheck(ctx->env)) (*ctx->env)->ExceptionClear(ctx->env);
+            ctx->io_failed = true;
             errno = EIO;
             return -1;
         }
@@ -347,6 +351,7 @@ static int wb_flush_overlapping(RufusBlockContext *ctx, int64_t start_lba, int64
 
 int rufus_block_flush(RufusBlockContext *ctx) {
     if (!ctx) { errno = EBADF; return -1; }
+    if (ctx->io_failed) { errno = EIO; return -1; }
     int idxs[RUFUS_WB_SLOTS];
     int n = 0;
     for (int i = 0; i < RUFUS_WB_SLOTS; i++) {
@@ -387,6 +392,7 @@ int rufus_block_flush(RufusBlockContext *ctx) {
 
 static int cached_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, const uint8_t *src) {
     if (count <= 0) return 0;
+    if (ctx->io_failed) { errno = EIO; return -1; }
     if (rufus_block_is_cancelled(ctx)) {
         errno = ECANCELED;
         return -1;
@@ -507,6 +513,7 @@ static int cached_write_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t
 
 static int cached_read_sectors(RufusBlockContext *ctx, int64_t rel_lba, int32_t count, uint8_t *dst) {
     if (count <= 0) return 0;
+    if (ctx->io_failed) { errno = EIO; return -1; }
     if (rel_lba < 0 || rel_lba >= ctx->part_sector_count) {
         errno = EINVAL;
         return -1;
@@ -766,6 +773,7 @@ int rufus_block_zero(RufusBlockContext *ctx, int64_t offset, int64_t count) {
 
 int rufus_block_sync(RufusBlockContext *ctx) {
     if (!ctx) { errno = EBADF; return -1; }
+    if (ctx->io_failed) { errno = EIO; return -1; }
     if (rufus_block_flush(ctx) != 0) return -1;
     jint rc = (*ctx->env)->CallIntMethod(ctx->env, ctx->callback, ctx->mid_sync_cache);
     if ((*ctx->env)->ExceptionCheck(ctx->env) || rc != 0) {
@@ -805,7 +813,7 @@ static int rufus_io_close(struct ntfs_device *dev) {
         return -1;
     }
     RufusBlockContext *ctx = (RufusBlockContext *)dev->d_private;
-    int frc = (ctx && !ctx->cancelled) ? rufus_block_flush(ctx) : 0;
+    int frc = (ctx && !ctx->cancelled && !ctx->io_failed) ? rufus_block_flush(ctx) : 0;
     dev->d_private = NULL;
     NDevClearOpen(dev);
     return frc;

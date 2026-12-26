@@ -44,7 +44,7 @@ static errcode_t ext2_io_close(io_channel channel) {
     if (!channel) return 0;
     EXT2_CHECK_MAGIC(channel, EXT2_ET_MAGIC_IO_CHANNEL);
     RufusBlockContext *ctx = (RufusBlockContext *)channel->private_data;
-    if (ctx && !ctx->cancelled) {
+    if (ctx && !ctx->cancelled && !ctx->io_failed) {
         (void)rufus_block_flush(ctx);
     }
     channel->private_data = NULL;
