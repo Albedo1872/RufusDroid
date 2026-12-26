@@ -122,7 +122,55 @@ class FsManagerTest {
             assertFalse(after.entries.any { it.name.equals("nested_renamed", ignoreCase = true) })
             assertTrue(after.entries.any { it.name.equals("renamed.bin", ignoreCase = true) })
 
-            // 8. direct /ventoy/ventoy.json save round-trip
+            // 8. cross-folder move file: /docs/renamed.bin -> /archive/moved.bin
+            UsbFileManager.createDirectory(dev, part, "/archive")
+            UsbFileManager.renamePath(dev, part, "/docs/renamed.bin", "/archive/moved.bin")
+            assertFalse(UsbFileManager.listDirectory(dev, part, "/docs").entries.any { it.name.equals("renamed.bin", ignoreCase = true) })
+            assertTrue(UsbFileManager.listDirectory(dev, part, "/archive").entries.any { it.name.equals("moved.bin", ignoreCase = true) })
+
+            // 9. cross-folder move non-empty dir: /docs/sub -> /archive/sub
+            UsbFileManager.createDirectory(dev, part, "/docs/sub")
+            UsbFileManager.importFile(dev, part, "/docs/sub/note.txt", ByteArrayImageSource("note.txt", "halo".toByteArray()))
+            UsbFileManager.renamePath(dev, part, "/docs/sub", "/archive/sub")
+            assertTrue(UsbFileManager.listDirectory(dev, part, "/archive/sub").entries.any { it.name.equals("note.txt", ignoreCase = true) })
+
+            // 10. moving a directory into itself must fail
+            var selfMoveFailed = false
+            try {
+                UsbFileManager.renamePath(dev, part, "/archive/sub", "/archive/sub/inside")
+            } catch (_: IOException) {
+                selfMoveFailed = true
+            }
+            assertTrue("Expected self-move error in $imgName", selfMoveFailed)
+
+            // 11. internal USB -> USB file copy & byte-for-byte verify
+            UsbFileManager.copyFile(dev, part, "/archive/moved.bin", "/docs/copied.bin")
+            val copiedOut = ByteArrayOutputStream()
+            UsbFileManager.exportFile(dev, part, "/docs/copied.bin", copiedOut)
+            assertArrayEquals("Copied payload mismatch in $imgName", payload, copiedOut.toByteArray())
+            // Source file must remain intact
+            val srcStillThere = ByteArrayOutputStream()
+            UsbFileManager.exportFile(dev, part, "/archive/moved.bin", srcStillThere)
+            assertArrayEquals("Source payload mismatch after copy in $imgName", payload, srcStillThere.toByteArray())
+
+            // 12. copying onto existing destination or from directory must fail
+            var copyDupFailed = false
+            try {
+                UsbFileManager.copyFile(dev, part, "/archive/moved.bin", "/docs/copied.bin")
+            } catch (_: IOException) {
+                copyDupFailed = true
+            }
+            assertTrue("Expected duplicate copy error in $imgName", copyDupFailed)
+
+            var copyDirFailed = false
+            try {
+                UsbFileManager.copyFile(dev, part, "/archive/sub", "/docs/sub_copy")
+            } catch (_: IOException) {
+                copyDirFailed = true
+            }
+            assertTrue("Expected directory copy error in $imgName", copyDirFailed)
+
+            // 13. direct /ventoy/ventoy.json save round-trip
             val ventoyJson = "{\"control\":[{\"VTOY_DEFAULT_MENU_MODE\":\"0\"}]}\n".toByteArray(Charsets.UTF_8)
             UsbFileManager.createDirectory(dev, part, "/ventoy")
             UsbFileManager.importFile(dev, part, "/ventoy/ventoy.json", ByteArrayImageSource("ventoy.json", ventoyJson))
@@ -130,6 +178,21 @@ class FsManagerTest {
             UsbFileManager.exportFile(dev, part, "/ventoy/ventoy.json", jsonOut)
             assertArrayEquals("ventoy.json mismatch in $imgName", ventoyJson, jsonOut.toByteArray())
         }
+    }
+
+    @Test
+    fun pathHelpers_uniqueNameAndSubPath() {
+        assertEquals("a.iso", UsbFileManager.resolveUniqueName("a.iso", false, emptyList()))
+        assertEquals("a (1).iso", UsbFileManager.resolveUniqueName("a.iso", false, listOf("A.ISO")))
+        assertEquals("a (2).iso", UsbFileManager.resolveUniqueName("a.iso", false, listOf("a.iso", "a (1).iso")))
+        assertEquals("my.dir (1)", UsbFileManager.resolveUniqueName("my.dir", true, listOf("MY.DIR")))
+        assertEquals("README (1)", UsbFileManager.resolveUniqueName("README", false, listOf("readme")))
+
+        assertTrue(UsbFileManager.isSameOrSubPath("/docs", "/docs"))
+        assertTrue(UsbFileManager.isSameOrSubPath("/docs", "/docs/sub/a"))
+        assertTrue(UsbFileManager.isSameOrSubPath("/", "/anything"))
+        assertFalse(UsbFileManager.isSameOrSubPath("/docs", "/docs2"))
+        assertFalse(UsbFileManager.isSameOrSubPath("/docs/sub", "/docs"))
     }
 
     @Test

@@ -17,8 +17,8 @@ android {
         applicationId = "com.rufusdroid.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.9.2-phase4c"
+        versionCode = 13
+        versionName = "0.9.3-phase4d"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

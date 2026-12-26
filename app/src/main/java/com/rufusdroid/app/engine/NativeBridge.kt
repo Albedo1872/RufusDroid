@@ -251,6 +251,18 @@ object NativeBridge {
     ): Int
 
     @JvmStatic
+    external fun nativeFsCopyFile(
+        fsType: Int,
+        blockSize: Int,
+        partStartLba: Long,
+        partSectorCount: Long,
+        srcPath: String,
+        dstPath: String,
+        blockCallback: NativeBlockCallback,
+        streamCallback: NativeFsStreamCallback
+    ): Int
+
+    @JvmStatic
     external fun nativeFsDelete(
         fsType: Int,
         blockSize: Int,

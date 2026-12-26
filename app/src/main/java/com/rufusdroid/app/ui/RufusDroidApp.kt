@@ -163,7 +163,10 @@ fun RufusDroidScreen(
     onFsDeleteEntries: (UsbDriveInfo, UsbPartitionInfo, String, List<UsbFsEntry>) -> Unit,
     onFsImportFiles: (UsbDriveInfo, UsbPartitionInfo, String, List<Uri>, Boolean) -> Unit,
     onFsDownloadFile: (UsbDriveInfo, UsbPartitionInfo, String, DownloadRequest, Boolean) -> Unit,
+    onFsOpenEntry: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry) -> Unit,
     onFsExportFile: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, Uri, Boolean) -> Unit,
+    onFsSetClipboard: (FsClipboard?) -> Unit,
+    onFsPasteClipboard: (UsbDriveInfo, UsbPartitionInfo, FsClipboard, String, Boolean) -> Unit,
     onSaveVentoyConfigToUsb: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onOpenVentoyFolder: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onCancelOperation: () -> Unit
@@ -323,7 +326,7 @@ fun RufusDroidScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.2 · Non-Root USB Utility",
+                                "v0.9.3 · Non-Root USB Utility",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -582,9 +585,18 @@ fun RufusDroidScreen(
                             downloadTarget = Pair(part, fsState.currentPath)
                         }
                     },
+                    onOpenEntry = { entry ->
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsOpenEntry(d, p, fsState.currentPath, entry)
+                    },
                     onExportEntry = { entry ->
                         pendingExportEntry = entry
                         fsExportLauncher.launch(entry.name)
+                    },
+                    onSetClipboard = onFsSetClipboard,
+                    onPasteClipboard = { clip ->
+                        val d = selectedDrive; val p = fsState.selectedPartition
+                        if (d != null && p != null) onFsPasteClipboard(d, p, clip, fsState.currentPath, highSpeed)
                     }
                 )
             }

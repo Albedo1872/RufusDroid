@@ -1,6 +1,8 @@
 package com.rufusdroid.app
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -34,10 +36,13 @@ import com.rufusdroid.app.engine.UsbFileManager
 import com.rufusdroid.app.engine.UsbFsEntry
 import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
+import com.rufusdroid.app.provider.UsbFileProvider
 import com.rufusdroid.app.service.FlashService
 import com.rufusdroid.app.service.FlashStateHolder
 import com.rufusdroid.app.service.FlashStatus
 import com.rufusdroid.app.ui.FileManagerUiState
+import com.rufusdroid.app.ui.FsClipboard
+import com.rufusdroid.app.ui.FsClipboardMode
 import com.rufusdroid.app.ui.PendingActionType
 import com.rufusdroid.app.ui.RufusDroidScreen
 import com.rufusdroid.app.usb.UsbDriveInfo
@@ -244,11 +249,37 @@ class MainActivity : ComponentActivity() {
                             FlashService.startFsDownload(this@MainActivity, drive.deviceId, part, dirPath, req, highSpeed)
                         }
                     },
+                    onFsOpenEntry = { drive, part, dirPath, entry ->
+                        openUsbFileExternal(drive, part, dirPath, entry)
+                    },
                     onFsExportFile = { drive, part, dirPath, entry, uri, highSpeed ->
                         lifecycleScope.launch {
                             fsJob?.let { if (it.isActive) it.join() }
                             val src = UsbFileManager.joinPath(dirPath, entry.name)
                             FlashService.startFsExport(this@MainActivity, drive.deviceId, part, src, entry.sizeBytes, uri, highSpeed)
+                        }
+                    },
+                    onFsSetClipboard = { clip ->
+                        fsState = fsState.copy(clipboard = clip, error = null)
+                    },
+                    onFsPasteClipboard = { drive, part, clip, destDir, highSpeed ->
+                        when (clip.mode) {
+                            FsClipboardMode.MOVE -> runFsMoveEntries(drive, part, clip.srcDirPath, clip.entries, destDir)
+                            FsClipboardMode.COPY -> {
+                                fsState = fsState.copy(clipboard = null, error = null)
+                                lifecycleScope.launch {
+                                    fsJob?.let { if (it.isActive) it.join() }
+                                    FlashService.startFsCopyInternal(
+                                        this@MainActivity,
+                                        drive.deviceId,
+                                        part,
+                                        clip.srcDirPath,
+                                        clip.entries,
+                                        destDir,
+                                        highSpeed
+                                    )
+                                }
+                            }
                         }
                     },
                     onSaveVentoyConfigToUsb = { drive, info, json -> runSaveVentoyConfigToUsb(drive, info, json) },
@@ -461,7 +492,8 @@ class MainActivity : ComponentActivity() {
                             totalBytes = listing.totalBytes,
                             freeBytes = listing.freeBytes,
                             volumeLabel = listing.volumeLabel.ifEmpty { chosen.volumeLabel },
-                            error = null
+                            error = null,
+                            clipboard = fsState.clipboard?.takeIf { sameDrive && it.partStartLba == chosen.startLba }
                         )
                     }
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -618,6 +650,93 @@ class MainActivity : ComponentActivity() {
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
             }
+        }
+    }
+
+    private fun runFsMoveEntries(
+        drive: UsbDriveInfo,
+        part: UsbPartitionInfo,
+        srcDirPath: String,
+        entries: List<UsbFsEntry>,
+        destDirPath: String
+    ) {
+        if (entries.isEmpty() || FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        fsState = fsState.copy(isLoading = true, error = null)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
+                        var errMsg: String? = null
+                        var moved = 0
+                        for (entry in entries) {
+                            val oldPath = UsbFileManager.joinPath(srcDirPath, entry.name)
+                            val newPath = UsbFileManager.joinPath(destDirPath, entry.name)
+                            if (entry.isDirectory && UsbFileManager.isSameOrSubPath(oldPath, destDirPath)) {
+                                errMsg = "Tidak dapat memindahkan folder '${entry.name}' ke dalam dirinya sendiri."
+                                break
+                            }
+                            try {
+                                UsbFileManager.renamePath(scsi, part, oldPath, newPath, FlashStateHolder::log)
+                                moved++
+                            } catch (e: Exception) {
+                                errMsg = e.message ?: "Gagal memindahkan '${entry.name}'."
+                                break
+                            }
+                        }
+                        if (moved > 0) {
+                            val label = if (moved == 1) "'${entries.first().name}'" else "$moved item"
+                            FlashStateHolder.log("FS: Dipindahkan $label -> $destDirPath")
+                        }
+                        val listing = UsbFileManager.listDirectory(scsi, part, destDirPath, FlashStateHolder::log)
+                        fsState = fsState.copy(
+                            isLoading = false,
+                            entries = listing.entries,
+                            totalBytes = listing.totalBytes,
+                            freeBytes = listing.freeBytes,
+                            error = errMsg,
+                            clipboard = if (errMsg == null) null else fsState.clipboard
+                        )
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Gagal memindahkan item."
+                    FlashStateHolder.log("FS ERR: $msg")
+                    fsState = fsState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
+    private fun openUsbFileExternal(
+        drive: UsbDriveInfo,
+        part: UsbPartitionInfo,
+        dirPath: String,
+        entry: UsbFsEntry
+    ) {
+        if (entry.isDirectory || FlashStateHolder.state.value.isActive) return
+        val fullPath = UsbFileManager.joinPath(dirPath, entry.name)
+        val (uri, mime) = UsbFileProvider.register(
+            context = this,
+            deviceId = drive.deviceId,
+            partition = part,
+            filePath = fullPath,
+            displayName = entry.name,
+            sizeBytes = entry.sizeBytes
+        )
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mime)
+            clipData = ClipData.newRawUri(entry.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(viewIntent, "Buka ${entry.name}"))
+        } catch (_: ActivityNotFoundException) {
+            val msg = "Tidak ada aplikasi yang dapat membuka '${entry.name}' ($mime)."
+            FlashStateHolder.log("FS WARN: $msg")
+            fsState = fsState.copy(error = msg)
         }
     }
 

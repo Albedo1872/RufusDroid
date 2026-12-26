@@ -422,3 +422,101 @@ done:
     free(fs);
     return rc;
 }
+
+int rufus_fat_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path,
+                   RufusFsProgressCb prog_cb, void *user) {
+    char src_fp[1024], dst_fp[1024];
+    if (fat_norm_path(src_path, src_fp, sizeof(src_fp)) != 0 ||
+        fat_norm_path(dst_path, dst_fp, sizeof(dst_fp)) != 0) {
+        return -1;
+    }
+    size_t slen = strlen(src_fp);
+    while (slen > 3 && src_fp[slen - 1] == '/') src_fp[--slen] = '\0';
+    size_t dlen = strlen(dst_fp);
+    while (dlen > 3 && dst_fp[dlen - 1] == '/') dst_fp[--dlen] = '\0';
+
+    if (strcmp(src_fp, "0:/") == 0 || strcmp(dst_fp, "0:/") == 0) return -1;
+    if (strcmp(src_fp, dst_fp) == 0) return -4;
+
+    FATFS *fs = (FATFS *)malloc(sizeof(FATFS));
+    FIL *src = (FIL *)malloc(sizeof(FIL));
+    FIL *dst = (FIL *)malloc(sizeof(FIL));
+    FILINFO *fno = (FILINFO *)malloc(sizeof(FILINFO));
+    uint8_t *buf = (uint8_t *)malloc(RUFUS_FS_STREAM_CHUNK);
+    if (!fs || !src || !dst || !fno || !buf) {
+        free(buf); free(fno); free(dst); free(src); free(fs);
+        return -1;
+    }
+
+    int rc = 0;
+    bool src_open = false;
+    bool dst_open = false;
+    bool dst_created = false;
+
+    if (fat_mount(ctx, fs) != FR_OK) { rc = -2; goto done; }
+
+    if (f_stat(src_fp, fno) != FR_OK) { rc = -3; goto umount; }
+    if (fno->fattrib & AM_DIR) { rc = -5; goto umount; }
+    if (f_stat(dst_fp, fno) == FR_OK) { rc = -4; goto umount; }
+
+    FRESULT fr = f_open(src, src_fp, FA_READ);
+    if (fr != FR_OK) { fat_log_err(ctx, "f_open(copy-src)", fr); rc = -3; goto umount; }
+    src_open = true;
+
+    fr = f_open(dst, dst_fp, FA_WRITE | FA_CREATE_NEW);
+    if (fr != FR_OK) {
+        fat_log_err(ctx, "f_open(copy-dst)", fr);
+        rc = (fr == FR_EXIST) ? -4 : -6;
+        goto cleanup;
+    }
+    dst_open = true;
+    dst_created = true;
+
+    uint64_t total = 0;
+    for (;;) {
+        if (rufus_block_is_cancelled(ctx)) { rc = -99; break; }
+        UINT br = 0;
+        fr = f_read(src, buf, RUFUS_FS_STREAM_CHUNK, &br);
+        if (fr != FR_OK) {
+            fat_log_err(ctx, "f_read(copy)", fr);
+            rc = rufus_block_is_cancelled(ctx) ? -99 : -7;
+            break;
+        }
+        if (br == 0) break;
+
+        UINT bw = 0;
+        fr = f_write(dst, buf, br, &bw);
+        if (fr != FR_OK || bw != br) {
+            fat_log_err(ctx, "f_write(copy)", fr);
+            rc = rufus_block_is_cancelled(ctx) ? -99 : -8;
+            break;
+        }
+        total += bw;
+        if (prog_cb) prog_cb(user, total);
+    }
+
+cleanup:
+    if (dst_open) {
+        FRESULT cfr = f_close(dst);
+        if (rc == 0 && cfr != FR_OK) { fat_log_err(ctx, "f_close(copy-dst)", cfr); rc = -9; }
+    }
+    if (src_open) {
+        f_close(src);
+    }
+    if (rc != 0 && dst_created && !ctx->io_failed) {
+        (void)f_unlink(dst_fp);
+    }
+    if (rc == 0) {
+        rufus_block_sync(ctx);
+    }
+
+umount:
+    fat_unmount();
+done:
+    free(buf);
+    free(fno);
+    free(dst);
+    free(src);
+    free(fs);
+    return rc;
+}

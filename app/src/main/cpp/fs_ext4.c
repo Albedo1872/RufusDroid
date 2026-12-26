@@ -539,3 +539,128 @@ int rufus_ext4_rename(RufusBlockContext *ctx, const char *old_path, const char *
 
     return e4_close(ctx, &fs, true);
 }
+
+int rufus_ext4_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path,
+                    RufusFsProgressCb prog_cb, void *user) {
+    char src_parent_path[1536], dst_parent_path[1536];
+    char src_base[256], dst_base[256];
+    if (e4_split_parent(src_path, src_parent_path, sizeof(src_parent_path), src_base, sizeof(src_base)) != 0 ||
+        e4_split_parent(dst_path, dst_parent_path, sizeof(dst_parent_path), dst_base, sizeof(dst_base)) != 0) {
+        return -1;
+    }
+    if (strcmp(src_base, ".") == 0 || strcmp(src_base, "..") == 0 ||
+        strcmp(dst_base, ".") == 0 || strcmp(dst_base, "..") == 0) {
+        return -1;
+    }
+    if (strcmp(src_parent_path, dst_parent_path) == 0 && strcmp(src_base, dst_base) == 0) {
+        return -4;
+    }
+
+    ext2_filsys fs = NULL;
+    int rc = e4_open(ctx, true, &fs);
+    if (rc != 0) return rc;
+
+    ext2_ino_t src_ino = 0;
+    if (e4_resolve(fs, src_path, &src_ino) != 0) {
+        e4_close(ctx, &fs, false);
+        return -3;
+    }
+    struct ext2_inode src_inode;
+    memset(&src_inode, 0, sizeof(src_inode));
+    if (ext2fs_read_inode(fs, src_ino, &src_inode) != 0) {
+        e4_close(ctx, &fs, false);
+        return -3;
+    }
+    if (LINUX_S_ISDIR(src_inode.i_mode)) {
+        e4_close(ctx, &fs, false);
+        return -5; /* source is a directory */
+    }
+
+    ext2_ino_t dst_parent_ino = 0;
+    if (e4_resolve(fs, dst_parent_path, &dst_parent_ino) != 0) {
+        e4_close(ctx, &fs, false);
+        return -3;
+    }
+    ext2_ino_t existing = 0;
+    if (ext2fs_lookup(fs, dst_parent_ino, dst_base, (int)strlen(dst_base), NULL, &existing) == 0) {
+        e4_close(ctx, &fs, false);
+        return -4; /* destination already exists */
+    }
+
+    ext2_ino_t dst_ino = 0;
+    errcode_t err = ext2fs_new_inode(fs, dst_parent_ino, LINUX_S_IFREG | 0644, NULL, &dst_ino);
+    if (err) { e4_log_err(ctx, "ext2fs_new_inode(copy)", err); e4_close(ctx, &fs, false); return -6; }
+
+    uint32_t now = (uint32_t)time(NULL);
+    struct ext2_inode dst_inode;
+    memset(&dst_inode, 0, sizeof(dst_inode));
+    dst_inode.i_mode = LINUX_S_IFREG | 0644;
+    dst_inode.i_uid = 0;
+    dst_inode.i_gid = 0;
+    dst_inode.i_links_count = 1;
+    dst_inode.i_ctime = now;
+    dst_inode.i_mtime = now;
+    dst_inode.i_atime = now;
+    dst_inode.i_size = 0;
+    dst_inode.i_flags = 0;
+
+    err = ext2fs_write_new_inode(fs, dst_ino, &dst_inode);
+    if (err) { e4_log_err(ctx, "ext2fs_write_new_inode(copy)", err); e4_close(ctx, &fs, false); return -6; }
+    ext2fs_inode_alloc_stats2(fs, dst_ino, 1, 0);
+
+    err = ext2fs_link(fs, dst_parent_ino, dst_base, dst_ino, EXT2_FT_REG_FILE);
+    if (err == EXT2_ET_DIR_NO_SPACE) {
+        if (ext2fs_expand_dir(fs, dst_parent_ino) == 0) {
+            err = ext2fs_link(fs, dst_parent_ino, dst_base, dst_ino, EXT2_FT_REG_FILE);
+        }
+    }
+    if (err) { e4_log_err(ctx, "ext2fs_link(copy)", err); e4_close(ctx, &fs, false); return -6; }
+
+    ext2_file_t src_f = NULL, dst_f = NULL;
+    err = ext2fs_file_open(fs, src_ino, 0, &src_f);
+    if (err) { e4_log_err(ctx, "ext2fs_file_open(copy-src)", err); e4_close(ctx, &fs, false); return -7; }
+    err = ext2fs_file_open(fs, dst_ino, EXT2_FILE_WRITE, &dst_f);
+    if (err) {
+        e4_log_err(ctx, "ext2fs_file_open(copy-dst)", err);
+        ext2fs_file_close(src_f);
+        e4_close(ctx, &fs, false);
+        return -7;
+    }
+
+    uint8_t *buf = (uint8_t *)malloc(RUFUS_FS_STREAM_CHUNK);
+    if (!buf) {
+        ext2fs_file_close(dst_f);
+        ext2fs_file_close(src_f);
+        e4_close(ctx, &fs, false);
+        return -1;
+    }
+
+    uint64_t total = 0;
+    for (;;) {
+        if (rufus_block_is_cancelled(ctx)) { rc = -99; break; }
+        unsigned int got = 0;
+        err = ext2fs_file_read(src_f, buf, RUFUS_FS_STREAM_CHUNK, &got);
+        if (err) {
+            e4_log_err(ctx, "ext2fs_file_read(copy)", err);
+            rc = rufus_block_is_cancelled(ctx) ? -99 : -7;
+            break;
+        }
+        if (got == 0) break;
+        unsigned int written = 0;
+        err = ext2fs_file_write(dst_f, buf, got, &written);
+        if (err || written != got) {
+            e4_log_err(ctx, "ext2fs_file_write(copy)", err);
+            rc = rufus_block_is_cancelled(ctx) ? -99 : -8;
+            break;
+        }
+        total += written;
+        if (prog_cb) prog_cb(user, total);
+    }
+
+    free(buf);
+    errcode_t cerr = ext2fs_file_close(dst_f);
+    ext2fs_file_close(src_f);
+    if (rc == 0 && cerr) { e4_log_err(ctx, "ext2fs_file_close(copy-dst)", cerr); rc = -9; }
+    int crc = e4_close(ctx, &fs, rc == 0);
+    return rc != 0 ? rc : crc;
+}

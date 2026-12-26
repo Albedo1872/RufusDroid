@@ -1,6 +1,7 @@
 package com.rufusdroid.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,14 +23,15 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -62,8 +64,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.NativeBridge
+import com.rufusdroid.app.engine.UsbFileManager
 import com.rufusdroid.app.engine.UsbFsEntry
 import com.rufusdroid.app.engine.UsbPartitionInfo
+
+enum class FsClipboardMode {
+    MOVE,
+    COPY
+}
+
+data class FsClipboard(
+    val mode: FsClipboardMode,
+    val partStartLba: Long,
+    val srcDirPath: String,
+    val entries: List<UsbFsEntry>
+)
 
 data class FileManagerUiState(
     val isLoading: Boolean = false,
@@ -74,7 +89,8 @@ data class FileManagerUiState(
     val totalBytes: Long = 0L,
     val freeBytes: Long = 0L,
     val volumeLabel: String = "",
-    val error: String? = null
+    val error: String? = null,
+    val clipboard: FsClipboard? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,7 +110,10 @@ fun FileManagerTab(
     onDeleteEntries: (List<UsbFsEntry>) -> Unit,
     onImportFiles: () -> Unit,
     onOpenDownloadDialog: () -> Unit,
-    onExportEntry: (UsbFsEntry) -> Unit
+    onOpenEntry: (UsbFsEntry) -> Unit,
+    onExportEntry: (UsbFsEntry) -> Unit,
+    onSetClipboard: (FsClipboard?) -> Unit,
+    onPasteClipboard: (FsClipboard) -> Unit
 ) {
     val busy = isServiceBusy || state.isLoading
     var partExpanded by remember { mutableStateOf(false) }
@@ -317,47 +336,164 @@ fun FileManagerTab(
                         }
                     }
 
+                    val activePart = state.selectedPartition
+                    AnimatedVisibility(visible = state.clipboard != null && activePart != null) {
+                        val clip = state.clipboard
+                        if (clip != null && activePart != null) {
+                            val samePartition = clip.partStartLba == activePart.startLba
+                            val sameFolder = UsbFileManager.normalizePath(clip.srcDirPath)
+                                .equals(UsbFileManager.normalizePath(state.currentPath), ignoreCase = true)
+                            val intoSelf = clip.entries.any { e ->
+                                e.isDirectory && UsbFileManager.isSameOrSubPath(
+                                    UsbFileManager.joinPath(clip.srcDirPath, e.name),
+                                    state.currentPath
+                                )
+                            }
+                            val blockedReason = when {
+                                !samePartition -> "Partisi berbeda"
+                                intoSelf -> "Di dalam folder sendiri"
+                                clip.mode == FsClipboardMode.MOVE && sameFolder -> "Pilih folder lain"
+                                else -> null
+                            }
+                            val actionWord = if (clip.mode == FsClipboardMode.MOVE) "Pindah" else "Salin"
+                            val itemDesc = if (clip.entries.size == 1) clip.entries.first().name else "${clip.entries.size} item"
+                            val bannerBg = if (clip.mode == FsClipboardMode.MOVE) {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = bannerBg,
+                                border = BorderStroke(1.dp, LocalRufusGlass.current.divider)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "$actionWord: $itemDesc",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = blockedReason ?: "Dari ${clip.srcDirPath}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (blockedReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onSetClipboard(null) },
+                                            enabled = !busy,
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Batal tempel", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                    Button(
+                                        onClick = { onPasteClipboard(clip) },
+                                        enabled = !busy && blockedReason == null,
+                                        modifier = Modifier.fillMaxWidth().height(34.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                                    ) {
+                                        Text("Tempel di sini", fontSize = 12.sp, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     AnimatedVisibility(visible = selectionMode) {
                         val allSelected = selectedNames.size == state.entries.size && state.entries.isNotEmpty()
-                        Row(
+                        val selectedList = state.entries.filter { it.name in selectedNames }
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            IconButton(
-                                onClick = {
-                                    selectionMode = false
-                                    selectedNames = emptySet()
-                                },
-                                modifier = Modifier.size(30.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Batal pilih", modifier = Modifier.size(18.dp))
+                                IconButton(
+                                    onClick = {
+                                        selectionMode = false
+                                        selectedNames = emptySet()
+                                    },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Batal pilih", modifier = Modifier.size(18.dp))
+                                }
+                                Text(
+                                    "${selectedNames.size} dipilih",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        selectedNames = if (allSelected) emptySet() else state.entries.map { it.name }.toSet()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Text(if (allSelected) "Batal Semua" else "Semua", fontSize = 12.sp)
+                                }
                             }
-                            Text(
-                                "${selectedNames.size} dipilih",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(
-                                onClick = {
-                                    selectedNames = if (allSelected) emptySet() else state.entries.map { it.name }.toSet()
-                                },
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(if (allSelected) "Batal Semua" else "Semua", fontSize = 12.sp)
-                            }
-                            Button(
-                                onClick = {
-                                    pendingDeleteList = state.entries.filter { it.name in selectedNames }
-                                },
-                                enabled = !busy && selectedNames.isNotEmpty(),
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text("Hapus (${selectedNames.size})", fontSize = 12.sp)
+                                OutlinedButton(
+                                    onClick = {
+                                        state.selectedPartition?.let { p ->
+                                            onSetClipboard(FsClipboard(FsClipboardMode.MOVE, p.startLba, state.currentPath, selectedList))
+                                            selectionMode = false
+                                            selectedNames = emptySet()
+                                        }
+                                    },
+                                    enabled = !busy && selectedList.isNotEmpty(),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(32.dp)
+                                ) {
+                                    Text("Pindah", fontSize = 12.sp, maxLines = 1)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        state.selectedPartition?.let { p ->
+                                            onSetClipboard(FsClipboard(FsClipboardMode.COPY, p.startLba, state.currentPath, selectedList))
+                                            selectionMode = false
+                                            selectedNames = emptySet()
+                                        }
+                                    },
+                                    enabled = !busy && selectedList.isNotEmpty(),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(32.dp)
+                                ) {
+                                    Text("Salin", fontSize = 12.sp, maxLines = 1)
+                                }
+                                Button(
+                                    onClick = {
+                                        pendingDeleteList = selectedList
+                                    },
+                                    enabled = !busy && selectedList.isNotEmpty(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                    modifier = Modifier.weight(1f).height(32.dp)
+                                ) {
+                                    Text("Hapus", fontSize = 12.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -403,12 +539,25 @@ fun FileManagerTab(
                                         } else if (entry.isDirectory) {
                                             val next = if (state.currentPath == "/") "/${entry.name}" else "${state.currentPath}/${entry.name}"
                                             onNavigate(next)
+                                        } else {
+                                            onOpenEntry(entry)
                                         }
                                     },
                                     onLongClick = {
                                         if (!selectionMode) {
                                             selectionMode = true
                                             selectedNames = setOf(entry.name)
+                                        }
+                                    },
+                                    onOpen = { onOpenEntry(entry) },
+                                    onMove = {
+                                        state.selectedPartition?.let { p ->
+                                            onSetClipboard(FsClipboard(FsClipboardMode.MOVE, p.startLba, state.currentPath, listOf(entry)))
+                                        }
+                                    },
+                                    onCopy = {
+                                        state.selectedPartition?.let { p ->
+                                            onSetClipboard(FsClipboard(FsClipboardMode.COPY, p.startLba, state.currentPath, listOf(entry)))
                                         }
                                     },
                                     onRename = {
@@ -541,10 +690,14 @@ private fun FsEntryRow(
     selected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onOpen: () -> Unit,
+    onMove: () -> Unit,
+    onCopy: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val badgeText = if (entry.isDirectory) {
         "DIR"
     } else {
@@ -554,8 +707,8 @@ private fun FsEntryRow(
     val (badgeColor, badgeTextColor) = when {
         entry.isDirectory -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
         ext in setOf("ISO", "IMG", "WIM", "VHD", "VHDX") -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-        ext in setOf("JSON", "XML", "CFG", "CONF", "TXT") -> Color(0x260D8A4B) to LocalRufusGlass.current.statusSuccess
-        ext in setOf("PNG", "JPG", "JPEG", "WEBP") -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        ext in setOf("JSON", "XML", "CFG", "CONF", "TXT", "MD", "LOG") -> Color(0x260D8A4B) to LocalRufusGlass.current.statusSuccess
+        ext in setOf("PNG", "JPG", "JPEG", "WEBP", "GIF", "PDF") -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -567,9 +720,9 @@ private fun FsEntryRow(
                 onClick = onClick,
                 onLongClick = onLongClick
             )
-            .padding(vertical = 6.dp),
+            .padding(vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (selectionMode) {
             Checkbox(
@@ -610,21 +763,66 @@ private fun FsEntryRow(
             }
         }
         if (!selectionMode) {
-            IconButton(onClick = onRename, enabled = enabled, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Default.Edit, contentDescription = "Ganti nama", modifier = Modifier.size(17.dp))
-            }
-            if (!entry.isDirectory) {
-                IconButton(onClick = onExport, enabled = enabled, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = "Ekspor ke HP", modifier = Modifier.size(17.dp))
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    enabled = enabled,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Opsi lainnya", modifier = Modifier.size(19.dp))
                 }
-            }
-            IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.size(32.dp)) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "Hapus",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(17.dp)
-                )
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    if (!entry.isDirectory) {
+                        DropdownMenuItem(
+                            text = { Text("Buka") },
+                            onClick = {
+                                menuExpanded = false
+                                onOpen()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Pindah") },
+                        onClick = {
+                            menuExpanded = false
+                            onMove()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Salin") },
+                        onClick = {
+                            menuExpanded = false
+                            onCopy()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Ganti nama") },
+                        onClick = {
+                            menuExpanded = false
+                            onRename()
+                        }
+                    )
+                    if (!entry.isDirectory) {
+                        DropdownMenuItem(
+                            text = { Text("Ekspor ke HP") },
+                            onClick = {
+                                menuExpanded = false
+                                onExport()
+                            }
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        }
+                    )
+                }
             }
         }
     }

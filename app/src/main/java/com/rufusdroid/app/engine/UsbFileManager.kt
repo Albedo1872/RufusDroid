@@ -109,6 +109,41 @@ object UsbFileManager {
         device.syncCache()
     }
 
+    suspend fun copyFile(
+        device: RawBlockDevice,
+        partition: UsbPartitionInfo,
+        srcPath: String,
+        dstPath: String,
+        logger: (String) -> Unit = {},
+        onProgress: (Long) -> Unit = {}
+    ) {
+        coroutineContext.ensureActive()
+        ensureNative()
+        require(partition.isSupported) { "Filesystem ${partition.fsLabel} belum didukung." }
+
+        val job = coroutineContext[Job]
+        val blkCb = NativeBlockCallback(device, { job?.isActive == false }, logger, { _, _ -> })
+        val streamCb = NativeFsStreamCallback(onProgressFn = onProgress)
+        val rc = NativeBridge.nativeFsCopyFile(
+            fsType = partition.fsType.code,
+            blockSize = device.blockSize,
+            partStartLba = partition.startLba,
+            partSectorCount = partition.sectorCount,
+            srcPath = srcPath,
+            dstPath = dstPath,
+            blockCallback = blkCb,
+            streamCallback = streamCb
+        )
+        if (rc == -4) {
+            throw IOException("Tujuan '${dstPath.substringAfterLast('/')}' sudah ada.")
+        }
+        if (rc == -5) {
+            throw IOException("'$srcPath' adalah folder atau tidak dapat disalin langsung.")
+        }
+        checkResult(rc, job, blkCb.lastError, "Menyalin '$srcPath'")
+        device.syncCache()
+    }
+
     suspend fun deletePath(
         device: RawBlockDevice,
         partition: UsbPartitionInfo,
@@ -251,6 +286,43 @@ object UsbFileManager {
         if (clean.isEmpty()) return "/"
         val idx = clean.lastIndexOf('/')
         return if (idx <= 0) "/" else "/" + clean.substring(0, idx)
+    }
+
+    fun normalizePath(path: String): String {
+        val clean = path.trim().replace('\\', '/').trim('/')
+        if (clean.isEmpty()) return "/"
+        val parts = clean.split('/').filter { it.isNotEmpty() && it != "." }
+        return if (parts.isEmpty()) "/" else "/" + parts.joinToString("/")
+    }
+
+    fun isSameOrSubPath(ancestor: String, candidate: String): Boolean {
+        val anc = normalizePath(ancestor)
+        val cand = normalizePath(candidate)
+        if (anc == "/") return true
+        return cand.equals(anc, ignoreCase = true) ||
+            (cand.length > anc.length && cand.startsWith(anc, ignoreCase = true) && cand[anc.length] == '/')
+    }
+
+    /**
+     * Generates a case-insensitive unique name inside [existingNames], e.g.
+     * `file.iso` -> `file (1).iso`, or `folder` -> `folder (1)`.
+     */
+    fun resolveUniqueName(desiredName: String, isDirectory: Boolean, existingNames: Collection<String>): String {
+        val lowerSet = existingNames.mapTo(HashSet(existingNames.size)) { it.lowercase() }
+        if (desiredName.lowercase() !in lowerSet) return desiredName
+
+        val dotIdx = if (isDirectory) -1 else desiredName.lastIndexOf('.')
+        val hasExt = dotIdx > 0 && dotIdx < desiredName.length - 1
+        val stem = if (hasExt) desiredName.substring(0, dotIdx) else desiredName
+        val ext = if (hasExt) desiredName.substring(dotIdx) else ""
+
+        var n = 1
+        while (n < 10_000) {
+            val candidate = "$stem ($n)$ext"
+            if (candidate.lowercase() !in lowerSet) return candidate
+            n++
+        }
+        return "${stem}_${System.currentTimeMillis()}$ext"
     }
 
     private fun checkResult(rc: Int, job: Job?, cause: Throwable?, action: String) {

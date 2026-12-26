@@ -30,6 +30,7 @@ int rufus_ntfs_list(RufusBlockContext *ctx, const char *dir_path, RufusFsEntryCb
 int rufus_ntfs_mkdir(RufusBlockContext *ctx, const char *dir_path);
 int rufus_ntfs_delete(RufusBlockContext *ctx, const char *target_path);
 int rufus_ntfs_rename(RufusBlockContext *ctx, const char *old_path, const char *new_path);
+int rufus_ntfs_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path, RufusFsProgressCb prog_cb, void *user);
 int rufus_ntfs_import(RufusBlockContext *ctx, const char *dest_path, RufusFsReadCb read_cb, RufusFsProgressCb prog_cb, void *user);
 int rufus_ntfs_export(RufusBlockContext *ctx, const char *src_path, RufusFsWriteCb write_cb, RufusFsProgressCb prog_cb, void *user);
 
@@ -38,6 +39,7 @@ int rufus_ext4_list(RufusBlockContext *ctx, const char *dir_path, RufusFsEntryCb
 int rufus_ext4_mkdir(RufusBlockContext *ctx, const char *dir_path);
 int rufus_ext4_delete(RufusBlockContext *ctx, const char *target_path);
 int rufus_ext4_rename(RufusBlockContext *ctx, const char *old_path, const char *new_path);
+int rufus_ext4_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path, RufusFsProgressCb prog_cb, void *user);
 int rufus_ext4_import(RufusBlockContext *ctx, const char *dest_path, RufusFsReadCb read_cb, RufusFsProgressCb prog_cb, void *user);
 int rufus_ext4_export(RufusBlockContext *ctx, const char *src_path, RufusFsWriteCb write_cb, RufusFsProgressCb prog_cb, void *user);
 
@@ -46,6 +48,7 @@ int rufus_fat_list(RufusBlockContext *ctx, const char *dir_path, RufusFsEntryCb 
 int rufus_fat_mkdir(RufusBlockContext *ctx, const char *dir_path);
 int rufus_fat_delete(RufusBlockContext *ctx, const char *target_path);
 int rufus_fat_rename(RufusBlockContext *ctx, const char *old_path, const char *new_path);
+int rufus_fat_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path, RufusFsProgressCb prog_cb, void *user);
 int rufus_fat_import(RufusBlockContext *ctx, const char *dest_path, RufusFsReadCb read_cb, RufusFsProgressCb prog_cb, void *user);
 int rufus_fat_export(RufusBlockContext *ctx, const char *src_path, RufusFsWriteCb write_cb, RufusFsProgressCb prog_cb, void *user);
 

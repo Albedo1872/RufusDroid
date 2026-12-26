@@ -43,6 +43,12 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <provider
+            android:name=".provider.UsbFileProvider"
+            android:authorities="${applicationId}.usbfiles"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
     </application>
 
 </manifest>

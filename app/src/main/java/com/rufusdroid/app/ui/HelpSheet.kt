@@ -328,10 +328,11 @@ private fun guideFor(topic: HelpTopic): HelpGuide = when (topic) {
         subtitleNote = "Proses salin dan ekspor file berjalan di latar belakang dengan wake lock, aman untuk file ISO > 4 GB.",
         steps = listOf(
             "Colokkan drive USB lalu pilih partisi pada dropdown Partisi Aktif.",
-            "Ketuk folder untuk masuk, atau gunakan ikon Rumah dan panah atas untuk kembali.",
-            "Ketuk Salin HP → USB untuk menyalin satu atau banyak file sekaligus, atau Folder Baru untuk membuat direktori.",
-            "Gunakan ikon pensil untuk ganti nama, ikon bagikan untuk ekspor ke HP, dan ikon sampah untuk menghapus.",
-            "Tekan lama item (atau ketuk Pilih) untuk menghapus banyak file/folder sekaligus."
+            "Ketuk folder untuk masuk, atau ketuk file untuk langsung membukanya di aplikasi lain tanpa menyalin ke HP.",
+            "Ketuk Salin HP → USB untuk menyalin file, Unduh dari Internet, atau Folder Baru untuk membuat direktori.",
+            "Ketuk menu titik tiga (⋮) di samping item untuk Buka, Pindah, Salin, Ganti nama, Ekspor ke HP, atau Hapus.",
+            "Saat memilih Pindah atau Salin, buka folder tujuan lalu ketuk Tempel di sini pada banner yang muncul.",
+            "Tekan lama item (atau ketuk Pilih) untuk memindah, menyalin, atau menghapus banyak file/folder sekaligus."
         ),
         important = listOf(
             "Penghapusan file dan folder bersifat permanen (tidak masuk tempat sampah).",
@@ -346,6 +347,14 @@ private fun guideFor(topic: HelpTopic): HelpGuide = when (topic) {
             HelpOption(
                 "Unduh dari Internet",
                 "Tempel tautan langsung atau pilih situs ISO resmi di browser mini. File ditulis streaming langsung ke folder aktif di USB (tanpa lewat memori HP), lengkap dengan retry & resume otomatis jika server mendukung Range."
+            ),
+            HelpOption(
+                "Pindah & Salin (Internal USB)",
+                "Pindah memindahkan file atau folder antar-folder secara instan tanpa menyalin ulang data. Salin menggandakan file/folder di dalam partisi USB yang sama tanpa memakan memori HP (nama otomatis diberi akhiran (1) jika bentrok)."
+            ),
+            HelpOption(
+                "Buka langsung di aplikasi lain",
+                "Ketuk file (gambar, PDF, teks, video, dsb.) untuk streaming langsung ke aplikasi eksternal tanpa menyalin file ke penyimpanan internal HP. Tidak tersedia saat operasi USB lain sedang berjalan."
             ),
             HelpOption(
                 "Ekspor ke HP",

@@ -440,3 +440,68 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsRename(
     rufus_block_unlock();
     return (jint)rc;
 }
+
+JNIEXPORT jint JNICALL
+Java_com_rufusdroid_app_engine_NativeBridge_nativeFsCopyFile(
+    JNIEnv *env,
+    jclass clazz,
+    jint fsType,
+    jint blockSize,
+    jlong partStartLba,
+    jlong partSectorCount,
+    jstring srcPath,
+    jstring dstPath,
+    jobject blockCallback,
+    jobject streamCallback
+) {
+    (void)clazz;
+    if (!srcPath || !dstPath || !blockCallback || !streamCallback) return -10;
+
+    rufus_block_lock();
+    RufusBlockContext ctx;
+    if (rufus_block_ctx_init(&ctx, env, blockCallback, (int32_t)blockSize, (int64_t)partStartLba, (int64_t)partSectorCount) != 0) {
+        rufus_block_unlock();
+        return -11;
+    }
+    rufus_block_set_suppress_progress(&ctx, true);
+
+    jclass cls = (*env)->GetObjectClass(env, streamCallback);
+    jmethodID mid_prog = cls ? (*env)->GetMethodID(env, cls, "onProgress", "(J)V") : NULL;
+    if (cls) (*env)->DeleteLocalRef(env, cls);
+    if (!mid_prog || (*env)->ExceptionCheck(env)) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        rufus_block_ctx_destroy(&ctx);
+        rufus_block_unlock();
+        return -12;
+    }
+
+    const char *src_utf = (*env)->GetStringUTFChars(env, srcPath, NULL);
+    const char *dst_utf = src_utf ? (*env)->GetStringUTFChars(env, dstPath, NULL) : NULL;
+    if (!src_utf || !dst_utf) {
+        if (src_utf) (*env)->ReleaseStringUTFChars(env, srcPath, src_utf);
+        rufus_block_ctx_destroy(&ctx);
+        rufus_block_unlock();
+        return -13;
+    }
+
+    JniFsStream stream;
+    memset(&stream, 0, sizeof(stream));
+    stream.env = env;
+    stream.cb_obj = streamCallback;
+    stream.mid_progress = mid_prog;
+    stream.last_emit_ns = fs_now_ns() - 200000000LL;
+
+    rufus_block_set_active(&ctx);
+    int rc = -1;
+    if (fsType == RUFUS_FS_TYPE_NTFS) rc = rufus_ntfs_copy(&ctx, src_utf, dst_utf, jni_progress_cb, &stream);
+    else if (fsType == RUFUS_FS_TYPE_EXT4) rc = rufus_ext4_copy(&ctx, src_utf, dst_utf, jni_progress_cb, &stream);
+    else if (fsType == RUFUS_FS_TYPE_FAT_EXFAT) rc = rufus_fat_copy(&ctx, src_utf, dst_utf, jni_progress_cb, &stream);
+
+    if (ctx.cancelled) rc = -99;
+    rufus_block_set_active(NULL);
+    (*env)->ReleaseStringUTFChars(env, dstPath, dst_utf);
+    (*env)->ReleaseStringUTFChars(env, srcPath, src_utf);
+    rufus_block_ctx_destroy(&ctx);
+    rufus_block_unlock();
+    return (jint)rc;
+}

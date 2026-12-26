@@ -583,3 +583,136 @@ int rufus_ntfs_rename(RufusBlockContext *ctx, const char *old_path, const char *
     ntfs_close_vol(vol);
     return (drc == 0) ? 0 : -6;
 }
+
+int rufus_ntfs_copy(RufusBlockContext *ctx, const char *src_path, const char *dst_path,
+                    RufusFsProgressCb prog_cb, void *user) {
+    char src_clean[1536], dst_clean[1536];
+    char src_parent_path[1536], dst_parent_path[1536];
+    char src_base[512], dst_base[512];
+
+    if (ntfs_norm_and_split(src_path, src_clean, sizeof(src_clean),
+                            src_parent_path, sizeof(src_parent_path),
+                            src_base, sizeof(src_base)) != 0 ||
+        ntfs_norm_and_split(dst_path, dst_clean, sizeof(dst_clean),
+                            dst_parent_path, sizeof(dst_parent_path),
+                            dst_base, sizeof(dst_base)) != 0) {
+        return -1;
+    }
+    if (strcmp(src_clean, dst_clean) == 0) return -4;
+
+    ntfschar src_uname[256], dst_uname[256];
+    int src_ulen = utf8_to_u16le(src_base, src_uname, 255);
+    int dst_ulen = utf8_to_u16le(dst_base, dst_uname, 255);
+    if (src_ulen <= 0 || dst_ulen <= 0) return -1;
+
+    ntfs_volume *vol = ntfs_open_vol(ctx, false);
+    if (!vol) return -2;
+
+    ntfs_inode *src_parent = ntfs_resolve_path(vol, src_parent_path, false);
+    if (!src_parent) { ntfs_close_vol(vol); return -3; }
+
+    u64 src_mref = ntfs_inode_lookup_by_name(src_parent, src_uname, src_ulen);
+    ntfs_inode_close(src_parent);
+    if (src_mref == (u64)-1) { ntfs_close_vol(vol); return -3; }
+    if (MREF(src_mref) < FILE_first_user) { ntfs_close_vol(vol); return -5; }
+
+    ntfs_inode *src_ni = ntfs_inode_open(vol, MREF(src_mref));
+    if (!src_ni) { ntfs_close_vol(vol); return -3; }
+    if (src_ni->mrec && (src_ni->mrec->flags & MFT_RECORD_IS_DIRECTORY)) {
+        ntfs_inode_close(src_ni);
+        ntfs_close_vol(vol);
+        return -5; /* source is a directory */
+    }
+
+    ntfs_inode *dst_parent = ntfs_resolve_path(vol, dst_parent_path, false);
+    if (!dst_parent) {
+        ntfs_inode_close(src_ni);
+        ntfs_close_vol(vol);
+        return -3;
+    }
+
+    u64 existing = ntfs_inode_lookup_by_name(dst_parent, dst_uname, dst_ulen);
+    if (existing != (u64)-1) {
+        ntfs_inode_close(dst_parent);
+        ntfs_inode_close(src_ni);
+        ntfs_close_vol(vol);
+        return -4; /* destination already exists */
+    }
+
+    ntfs_attr *src_na = ntfs_attr_open(src_ni, AT_DATA, AT_UNNAMED, 0);
+    if (!src_na) {
+        ntfs_inode_close(dst_parent);
+        ntfs_inode_close(src_ni);
+        ntfs_close_vol(vol);
+        return -5;
+    }
+
+    ntfs_inode *dst_ni = ntfs_create(dst_parent, 0, dst_uname, (u8)dst_ulen, S_IFREG);
+    ntfs_inode_close(dst_parent);
+    if (!dst_ni) {
+        ntfs_attr_close(src_na);
+        ntfs_inode_close(src_ni);
+        ntfs_close_vol(vol);
+        return -6;
+    }
+
+    ntfs_attr *dst_na = ntfs_attr_open(dst_ni, AT_DATA, AT_UNNAMED, 0);
+    if (!dst_na) {
+        ntfs_inode_close(dst_ni);
+        ntfs_attr_close(src_na);
+        ntfs_inode_close(src_ni);
+        if (!ctx->io_failed) {
+            (void)ntfs_delete_rec(ctx, vol, dst_clean, 0);
+        }
+        ntfs_close_vol(vol);
+        return -6;
+    }
+
+    uint8_t *buf = (uint8_t *)malloc(RUFUS_FS_STREAM_CHUNK);
+    if (!buf) {
+        ntfs_attr_close(dst_na);
+        ntfs_inode_close(dst_ni);
+        ntfs_attr_close(src_na);
+        ntfs_inode_close(src_ni);
+        if (!ctx->io_failed) {
+            (void)ntfs_delete_rec(ctx, vol, dst_clean, 0);
+        }
+        ntfs_close_vol(vol);
+        return -1;
+    }
+
+    int rc = 0;
+    s64 pos = 0;
+    s64 total_size = src_na->data_size;
+    while (pos < total_size) {
+        if (rufus_block_is_cancelled(ctx)) { rc = -99; break; }
+        s64 want = total_size - pos;
+        if (want > (s64)RUFUS_FS_STREAM_CHUNK) want = (s64)RUFUS_FS_STREAM_CHUNK;
+        s64 got = ntfs_attr_pread(src_na, pos, want, buf);
+        if (got <= 0) { rc = rufus_block_is_cancelled(ctx) ? -99 : -7; break; }
+        s64 off = 0;
+        while (off < got) {
+            s64 put = ntfs_attr_pwrite(dst_na, pos + off, got - off, buf + off);
+            if (put <= 0) { rc = rufus_block_is_cancelled(ctx) ? -99 : -8; break; }
+            off += put;
+        }
+        if (rc != 0) break;
+        pos += got;
+        if (prog_cb) prog_cb(user, (uint64_t)pos);
+    }
+
+    free(buf);
+    ntfs_attr_close(dst_na);
+    ntfs_inode_close(dst_ni);
+    ntfs_attr_close(src_na);
+    ntfs_inode_close(src_ni);
+
+    if (rc != 0 && !ctx->io_failed) {
+        bool was_cancelled = ctx->cancelled;
+        ctx->cancelled = false;
+        (void)ntfs_delete_rec(ctx, vol, dst_clean, 0);
+        ctx->cancelled = was_cancelled;
+    }
+    ntfs_close_vol(vol);
+    return rc;
+}
