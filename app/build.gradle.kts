@@ -43,7 +43,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("gz", "bin")
+        noCompress += listOf("gzbin", "bin")
     }
 
     // Phase 3: uncomment when integrating native libraries (ntfs-3g / libarchive / e2fsprogs)

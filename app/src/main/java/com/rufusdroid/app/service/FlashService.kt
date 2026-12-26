@@ -561,7 +561,7 @@ class FlashService : Service() {
                 }
             } catch (e: Throwable) {
                 val errMsg = e.message ?: e::class.java.simpleName
-                FlashStateHolder.log("ERROR: $errMsg")
+                FlashStateHolder.log("ERROR (${e::class.java.simpleName}): $errMsg")
                 FlashStateHolder.updateState {
                     it.copy(
                         status = FlashStatus.ERROR,

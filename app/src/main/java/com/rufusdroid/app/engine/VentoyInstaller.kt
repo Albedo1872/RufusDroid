@@ -239,14 +239,14 @@ object VentoyInstaller {
         scheme: PartitionScheme,
         logger: (String) -> Unit
     ) {
-        val assetName = if (scheme == PartitionScheme.GPT) "core_gpt.img.gz" else "core_mbr.img.gz"
+        val assetName = if (scheme == PartitionScheme.GPT) "core_gpt.img.gzbin" else "core_mbr.img.gzbin"
         val startLba = if (scheme == PartitionScheme.GPT) meta.coreGptStartLba else meta.coreMbrStartLba
         val sectorCount = if (scheme == PartitionScheme.GPT) meta.coreGptSectors else meta.coreMbrSectors
         val maxSectors = PART1_START_LBA - startLba
         require(sectorCount <= maxSectors) {
             "core.img ($sectorCount sektor) tidak muat di celah sebelum LBA $PART1_START_LBA (maks $maxSectors)."
         }
-        GZIPInputStream(BufferedInputStream(assets.open(assetName))).use { gz ->
+        GZIPInputStream(BufferedInputStream(assets.open(assetName), 65536), 65536).use { gz ->
             streamToSectors(gz, device, startLba, sectorCount.toLong()) {}
         }
         logger("VENTOY: $assetName ditulis di LBA $startLba ($sectorCount sektor)")
@@ -262,16 +262,16 @@ object VentoyInstaller {
         onProgress: (Float) -> Unit
     ) {
         val baseWeight = if (secureBoot) 1.0f else 0.90f
-        GZIPInputStream(BufferedInputStream(assets.open("vtoyefi_sb.img.gz"))).use { gz ->
+        GZIPInputStream(BufferedInputStream(assets.open("vtoyefi_sb.img.gzbin"), 65536), 65536).use { gz ->
             streamToSectors(gz, device, part2StartLba, meta.part2Sectors) { frac ->
                 onProgress(frac * baseWeight)
             }
         }
         logger("VENTOY: vtoyefi_sb.img ditulis (${meta.part2Sectors} sektor)")
 
-        if (!secureBoot && meta.nosbSupported && assets.exists("vtoyefi_nosb_patch.bin.gz")) {
+        if (!secureBoot && meta.nosbSupported && assets.exists("vtoyefi_nosb_patch.gzbin")) {
             logger("VENTOY: Menerapkan patch non-Secure Boot (${meta.nosbPatchSectors} sektor)...")
-            GZIPInputStream(BufferedInputStream(assets.open("vtoyefi_nosb_patch.bin.gz"))).use { gz ->
+            GZIPInputStream(BufferedInputStream(assets.open("vtoyefi_nosb_patch.gzbin"), 65536), 65536).use { gz ->
                 applySectorPatch(gz, device, part2StartLba, meta.part2Sectors, meta.nosbPatchSectors) { frac ->
                     onProgress(baseWeight + frac * (1.0f - baseWeight))
                 }

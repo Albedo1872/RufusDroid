@@ -296,11 +296,11 @@ def main():
 
     open(os.path.join(out_dir, "boot_mbr.bin"), "wb").write(boot_mbr)
     open(os.path.join(out_dir, "boot_gpt.bin"), "wb").write(boot_gpt)
-    write_gz(os.path.join(out_dir, "core_mbr.img.gz"), core_mbr)
-    write_gz(os.path.join(out_dir, "core_gpt.img.gz"), core_gpt)
-    write_gz(os.path.join(out_dir, "vtoyefi_sb.img.gz"), efi_sb)
+    write_gz(os.path.join(out_dir, "core_mbr.img.gzbin"), core_mbr)
+    write_gz(os.path.join(out_dir, "core_gpt.img.gzbin"), core_gpt)
+    write_gz(os.path.join(out_dir, "vtoyefi_sb.img.gzbin"), efi_sb)
     if nosb_supported:
-        write_gz(os.path.join(out_dir, "vtoyefi_nosb_patch.bin.gz"), patch_bytes)
+        write_gz(os.path.join(out_dir, "vtoyefi_nosb_patch.gzbin"), patch_bytes)
 
     meta_lines = [
         f"version={version}",
