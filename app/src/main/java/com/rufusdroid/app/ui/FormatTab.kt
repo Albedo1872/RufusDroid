@@ -91,7 +91,7 @@ fun FormatTab(
 
             if (request.operation == FormatOperation.WIPE_ONLY) {
                 Text(
-"Menghapus tabel partisi MBR/GPT (1 MB awal & akhir)."
+                    "Menghapus tabel partisi MBR/GPT (1 MB awal & akhir).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
