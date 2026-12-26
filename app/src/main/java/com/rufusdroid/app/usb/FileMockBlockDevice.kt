@@ -18,6 +18,8 @@ class FileMockBlockDevice(
     private val raf = RandomAccessFile(file, "rw")
     var syncCallCount: Int = 0
         private set
+    var ejectCallCount: Int = 0
+        private set
 
     init {
         raf.setLength(blockCount * blockSize.toLong())
@@ -45,6 +47,11 @@ class FileMockBlockDevice(
     override fun syncCache() {
         raf.fd.sync()
         syncCallCount++
+    }
+
+    override fun eject() {
+        syncCache()
+        ejectCallCount++
     }
 
     override fun close() {

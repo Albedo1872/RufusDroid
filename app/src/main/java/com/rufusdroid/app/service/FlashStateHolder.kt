@@ -15,6 +15,7 @@ enum class FlashStatus {
     WRITING,
     SYNCING,
     VERIFYING,
+    FORMATTING,
     DONE,
     CANCELLED,
     ERROR
@@ -25,10 +26,12 @@ data class FlashUiState(
     val bytesProcessed: Long = 0L,
     val totalBytes: Long = 0L,
     val isoTotalBytes: Long = 0L,
+    val customFraction: Float? = null,
     val speedMBps: Double = 0.0,
     val averageSpeedMBps: Double = 0.0,
     val etaSeconds: Long = 0L,
     val elapsedSeconds: Long = 0L,
+    val doneSummary: String? = null,
     val message: String = "Siap.",
     val errorMessage: String? = null
 ) {
@@ -36,10 +39,14 @@ data class FlashUiState(
         get() = status == FlashStatus.PREPARING ||
             status == FlashStatus.WRITING ||
             status == FlashStatus.SYNCING ||
-            status == FlashStatus.VERIFYING
+            status == FlashStatus.VERIFYING ||
+            status == FlashStatus.FORMATTING
 
     val progressFraction: Float
-        get() = if (totalBytes > 0L) (bytesProcessed.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+        get() {
+            customFraction?.let { return it.coerceIn(0f, 1f) }
+            return if (totalBytes > 0L) (bytesProcessed.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f) else 0f
+        }
 }
 
 object FlashStateHolder {

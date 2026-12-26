@@ -5,6 +5,12 @@ import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
+enum class VerifyMode(val label: String, val maxBytes: Long) {
+    NONE("Mati", 0L),
+    FIRST_4MB("4 MB", 4L * 1024L * 1024L),
+    FULL("Full", Long.MAX_VALUE)
+}
+
 enum class FlashPhase {
     WRITING,
     SYNCING,
@@ -96,7 +102,6 @@ class DdFlasher(
             }
         }
 
-        // Flush cache to physical flash storage before reporting success or verifying.
         coroutineContext.ensureActive()
         onProgress(
             FlashProgress(
@@ -109,7 +114,6 @@ class DdFlasher(
         )
         device.syncCache()
 
-        // Optional read-back verification of the initial region.
         val bytesToVerify = minOf(verifyFirstBytes, source.sizeBytes)
         if (bytesToVerify > 0L) {
             verify(source, device, bytesToVerify, alignedChunkBytes, blockSize, onProgress)
@@ -126,7 +130,7 @@ class DdFlasher(
         blockSize: Int,
         onProgress: (FlashProgress) -> Unit
     ) {
-        logger("VERIFY: Memverifikasi $bytesToVerify byte pertama...")
+        logger("VERIFY: Memverifikasi ${Formatters.formatBytes(bytesToVerify)} ($bytesToVerify byte)...")
         val srcBuf = ByteArray(alignedChunkBytes)
         val devBuf = ByteArray(alignedChunkBytes)
         var verified = 0L
@@ -180,7 +184,7 @@ class DdFlasher(
                 lastEmitNs = nowNs
             }
         }
-        logger("VERIFY: $bytesToVerify byte pertama cocok 100%.")
+        logger("VERIFY: ${Formatters.formatBytes(bytesToVerify)} cocok 100%.")
     }
 
     private fun readFully(source: ImageSource, startPos: Long, buffer: ByteArray, length: Int): Int {

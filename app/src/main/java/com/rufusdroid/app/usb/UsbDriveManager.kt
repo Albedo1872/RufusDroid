@@ -15,6 +15,8 @@ import java.io.IOException
 sealed class UsbProbeState {
     data object Idle : UsbProbeState()
     data object Probing : UsbProbeState()
+    data object Ejecting : UsbProbeState()
+    data object Ejected : UsbProbeState()
     data class Ready(
         val vendor: String,
         val product: String,
@@ -116,7 +118,6 @@ class UsbDriveManager(private val context: Context) {
 
     fun requestPermission(device: UsbDevice) {
         val intent = Intent(ACTION_USB_PERMISSION).apply {
-            // Explicit package is required on Android 14+ (API 34+) when using FLAG_MUTABLE.
             setPackage(context.packageName)
         }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -130,7 +131,6 @@ class UsbDriveManager(private val context: Context) {
 
     /**
      * Briefly opens the drive over SCSI BOT to read INQUIRY & READ CAPACITY (10).
-     * Android's UsbDevice API does not expose storage capacity directly without probing.
      */
     fun probeDevice(device: UsbDevice, logger: (String) -> Unit): UsbProbeState {
         if (!usbManager.hasPermission(device)) {
@@ -138,7 +138,7 @@ class UsbDriveManager(private val context: Context) {
         }
         val trace = mutableListOf<String>()
         return try {
-            openBotDevice(device) { line -> trace.add(line) }.use { scsi ->
+            openBotDevice(device, logger = { line -> trace.add(line) }, highSpeedMode = false).use { scsi ->
                 UsbProbeState.Ready(
                     vendor = scsi.vendor,
                     product = scsi.product,
@@ -150,7 +150,6 @@ class UsbDriveManager(private val context: Context) {
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            // Only emit verbose SCSI trace when probing fails, keeping Live Log tidy on success.
             trace.forEach { logger("PROBE: $it") }
             val msg = e.message ?: "Gagal membaca kapasitas"
             logger("PROBE ERROR: $msg")
@@ -158,12 +157,24 @@ class UsbDriveManager(private val context: Context) {
         }
     }
 
-    fun openBotDevice(device: UsbDevice, logger: (String) -> Unit): ScsiBotDevice {
+    fun ejectDevice(device: UsbDevice, logger: (String) -> Unit) {
+        if (!usbManager.hasPermission(device)) {
+            throw IOException("Izin USB belum aktif.")
+        }
+        openBotDevice(device, logger = logger, highSpeedMode = false).use { scsi ->
+            scsi.eject()
+        }
+    }
+
+    fun openBotDevice(
+        device: UsbDevice,
+        logger: (String) -> Unit,
+        highSpeedMode: Boolean = false
+    ): ScsiBotDevice {
         if (!usbManager.hasPermission(device)) {
             throw IOException("Izin USB belum diberikan untuk perangkat ini.")
         }
 
-        // Log all interfaces for debugging USB hubs & card readers.
         for (i in 0 until device.interfaceCount) {
             val intf = device.getInterface(i)
             logger(
@@ -188,9 +199,6 @@ class UsbDriveManager(private val context: Context) {
             throw IOException("Gagal mengklaim interface USB (driver kernel mungkin masih mengunci drive).")
         }
 
-        // Only send SET_INTERFACE when multiple alternate settings exist (e.g., UASP + BOT)
-        // or when selecting a non-zero alternate setting. Cheap card readers like 14CD:1212
-        // can lose USB data-toggle sync or freeze if SET_INTERFACE(0, 0) is sent unconditionally.
         val altCount = (0 until device.interfaceCount).count {
             device.getInterface(it).id == botInterface.id
         }
@@ -210,7 +218,7 @@ class UsbDriveManager(private val context: Context) {
         // Brief settle delay after detaching Android's usb-storage kernel driver.
         Thread.sleep(150)
 
-        val scsiDevice = ScsiBotDevice(connection, botInterface, bulkIn, bulkOut, logger)
+        val scsiDevice = ScsiBotDevice(connection, botInterface, bulkIn, bulkOut, logger, highSpeedMode)
         try {
             scsiDevice.initialize()
             return scsiDevice

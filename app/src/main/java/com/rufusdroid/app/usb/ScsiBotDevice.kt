@@ -8,29 +8,44 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pure Kotlin SCSI over USB Bulk-Only Transport (BOT) driver using UsbDeviceConnection.
+ * Supports optional high-speed transfer buffers (128 KB / 256 KB) with automatic fallback
+ * to standard safe buffers (16 KB / 64 KB) if a controller rejects large transfers.
  */
 class ScsiBotDevice(
     private val connection: UsbDeviceConnection,
     private val usbInterface: UsbInterface,
     private val bulkIn: UsbEndpoint,
     private val bulkOut: UsbEndpoint,
-    private val logger: (String) -> Unit
+    private val logger: (String) -> Unit,
+    highSpeedMode: Boolean = false
 ) : RawBlockDevice {
 
     companion object {
         private const val USB_TIMEOUT_MS = 10_000
         private const val INIT_TIMEOUT_MS = 2_000
         private const val CONTROL_TIMEOUT_MS = 1_500
-        // Safe per-call bulk transfer slice across Android kernels (including older USBFS limits).
-        private const val MAX_BULK_TRANSFER_BYTES = 16 * 1024
-        // Max bytes per single SCSI READ(10) / WRITE(10) command.
-        private const val MAX_SCSI_TRANSFER_BYTES = 64 * 1024
+
+        const val STD_BULK_TRANSFER_BYTES = 16 * 1024
+        const val STD_SCSI_TRANSFER_BYTES = 64 * 1024
+
+        const val FAST_BULK_TRANSFER_BYTES = 128 * 1024
+        const val FAST_SCSI_TRANSFER_BYTES = 256 * 1024
     }
 
     private val tagCounter = AtomicInteger(1)
     private val cswBuffer = ByteArray(ScsiProtocol.CSW_SIZE)
     private var closed = false
     private var activeLun = 0
+
+    @Volatile
+    private var highSpeedActive = highSpeedMode
+    @Volatile
+    private var activeBulkBytes = if (highSpeedMode) FAST_BULK_TRANSFER_BYTES else STD_BULK_TRANSFER_BYTES
+    @Volatile
+    private var activeScsiBytes = if (highSpeedMode) FAST_SCSI_TRANSFER_BYTES else STD_SCSI_TRANSFER_BYTES
+
+    val recommendedChunkBytes: Int
+        get() = activeScsiBytes
 
     override var blockSize: Int = 512
         private set
@@ -78,6 +93,9 @@ class ScsiBotDevice(
         blockSize = cap.blockSize
         blockCount = cap.blockCount
         logger("SCSI: Kapasitas = $blockCount sektor x $blockSize byte ($capacityBytes byte)")
+        if (highSpeedActive) {
+            logger("SCSI: Mode kecepatan-tinggi aktif (bulk=${activeBulkBytes / 1024}KB, scsi=${activeScsiBytes / 1024}KB)")
+        }
     }
 
     private fun probeInquiryWithFallback(): ScsiProtocol.InquiryData {
@@ -194,49 +212,75 @@ class ScsiBotDevice(
         )
     }
 
+    private fun downgradeToStandardSpeed(reason: String) {
+        if (!highSpeedActive) return
+        logger("SCSI: Mode kecepatan-tinggi ditolak/gagal ($reason), turun ke mode standar (16KB/64KB)...")
+        highSpeedActive = false
+        activeBulkBytes = STD_BULK_TRANSFER_BYTES
+        activeScsiBytes = STD_SCSI_TRANSFER_BYTES
+        performResetRecovery()
+        Thread.sleep(200)
+    }
+
     override fun readSectors(lba: Long, sectorCount: Int, buffer: ByteArray, offset: Int) {
         check(!closed) { "Device sudah ditutup" }
-        val maxSectors = maxOf(1, MAX_SCSI_TRANSFER_BYTES / blockSize)
         var currentLba = lba
         var remaining = sectorCount
         var bufOffset = offset
 
         while (remaining > 0) {
+            val maxSectors = maxOf(1, activeScsiBytes / blockSize)
             val chunk = minOf(remaining, maxSectors)
             val byteLen = chunk * blockSize
-            executeCommandWithSense(
-                cdb = ScsiProtocol.cdbRead10(currentLba, chunk),
-                direction = ScsiProtocol.FLAG_DATA_IN,
-                data = buffer,
-                offset = bufOffset,
-                length = byteLen
-            )
-            currentLba += chunk
-            remaining -= chunk
-            bufOffset += byteLen
+            try {
+                executeCommandWithSense(
+                    cdb = ScsiProtocol.cdbRead10(currentLba, chunk),
+                    direction = ScsiProtocol.FLAG_DATA_IN,
+                    data = buffer,
+                    offset = bufOffset,
+                    length = byteLen
+                )
+                currentLba += chunk
+                remaining -= chunk
+                bufOffset += byteLen
+            } catch (e: IOException) {
+                if (highSpeedActive && byteLen > STD_BULK_TRANSFER_BYTES) {
+                    downgradeToStandardSpeed(e.message ?: "READ error")
+                } else {
+                    throw e
+                }
+            }
         }
     }
 
     override fun writeSectors(lba: Long, sectorCount: Int, buffer: ByteArray, offset: Int) {
         check(!closed) { "Device sudah ditutup" }
-        val maxSectors = maxOf(1, MAX_SCSI_TRANSFER_BYTES / blockSize)
         var currentLba = lba
         var remaining = sectorCount
         var bufOffset = offset
 
         while (remaining > 0) {
+            val maxSectors = maxOf(1, activeScsiBytes / blockSize)
             val chunk = minOf(remaining, maxSectors)
             val byteLen = chunk * blockSize
-            executeCommandWithSense(
-                cdb = ScsiProtocol.cdbWrite10(currentLba, chunk),
-                direction = ScsiProtocol.FLAG_DATA_OUT,
-                data = buffer,
-                offset = bufOffset,
-                length = byteLen
-            )
-            currentLba += chunk
-            remaining -= chunk
-            bufOffset += byteLen
+            try {
+                executeCommandWithSense(
+                    cdb = ScsiProtocol.cdbWrite10(currentLba, chunk),
+                    direction = ScsiProtocol.FLAG_DATA_OUT,
+                    data = buffer,
+                    offset = bufOffset,
+                    length = byteLen
+                )
+                currentLba += chunk
+                remaining -= chunk
+                bufOffset += byteLen
+            } catch (e: IOException) {
+                if (highSpeedActive && byteLen > STD_BULK_TRANSFER_BYTES) {
+                    downgradeToStandardSpeed(e.message ?: "WRITE error")
+                } else {
+                    throw e
+                }
+            }
         }
     }
 
@@ -267,6 +311,36 @@ class ScsiBotDevice(
                 performResetRecovery()
                 throw IOException("SYNCHRONIZE CACHE mengalami Phase Error.")
             }
+        }
+    }
+
+    override fun eject() {
+        check(!closed) { "Device sudah ditutup" }
+        try {
+            syncCache()
+        } catch (e: Exception) {
+            logger("SCSI: Peringatan sync sebelum eject: ${e.message}")
+        }
+        logger("SCSI: Mengirim START STOP UNIT (eject)...")
+        try {
+            val csw = executeRawCommand(
+                cdb = ScsiProtocol.cdbStartStopUnit(start = false, loadEject = true),
+                direction = ScsiProtocol.FLAG_DATA_OUT,
+                data = null,
+                offset = 0,
+                length = 0,
+                timeoutMs = INIT_TIMEOUT_MS
+            )
+            when (csw.status) {
+                ScsiProtocol.CSW_STATUS_PASSED -> logger("SCSI: Eject diterima oleh perangkat.")
+                ScsiProtocol.CSW_STATUS_FAILED -> {
+                    val sense = readRequestSense()
+                    logger("SCSI: Eject tidak didukung penuh ($sense), cache sudah disinkronkan.")
+                }
+                else -> logger("SCSI: Eject status=${csw.status}, melepas interface.")
+            }
+        } catch (e: Exception) {
+            logger("SCSI: Eject dilewati (${e.message}), melepas interface.")
         }
     }
 
@@ -355,12 +429,14 @@ class ScsiBotDevice(
         }
 
         // 2. Data Phase (optional)
+        var dataFailed = false
         if (length > 0 && data != null) {
             val endpoint = if (direction == ScsiProtocol.FLAG_DATA_IN) bulkIn else bulkOut
             val tData = System.nanoTime()
             val ok = transferAll(endpoint, data, offset, length, timeoutMs)
             val dataMs = (System.nanoTime() - tData) / 1_000_000L
             if (!ok) {
+                dataFailed = true
                 val kind = if (dataMs >= timeoutMs - 200) "TIMEOUT" else "STALL/err"
                 val dir = if (endpoint == bulkIn) "IN" else "OUT"
                 logger("SCSI: $kind fase data $dir (${dataMs}ms)")
@@ -394,7 +470,11 @@ class ScsiBotDevice(
             throw IOException("Gagal membaca CSW dari USB (read=$cswRead)")
         }
 
-        return ScsiProtocol.parseCsw(cswBuffer, expectedTag = tag)
+        val csw = ScsiProtocol.parseCsw(cswBuffer, expectedTag = tag)
+        if (dataFailed && csw.status == ScsiProtocol.CSW_STATUS_PASSED) {
+            throw IOException("Transfer data terputus sebelum selesai meskipun CSW=PASSED")
+        }
+        return csw
     }
 
     private fun transferAll(
@@ -405,8 +485,9 @@ class ScsiBotDevice(
         timeoutMs: Int
     ): Boolean {
         var transferredTotal = 0
+        val sliceLimit = activeBulkBytes
         while (transferredTotal < length) {
-            val toSend = minOf(MAX_BULK_TRANSFER_BYTES, length - transferredTotal)
+            val toSend = minOf(sliceLimit, length - transferredTotal)
             val result = connection.bulkTransfer(
                 endpoint,
                 buffer,
@@ -427,7 +508,6 @@ class ScsiBotDevice(
     }
 
     private fun clearEndpointHalt(endpoint: UsbEndpoint) {
-        // bmRequestType = 0x02 (Host-to-device, Standard, Endpoint), bRequest = 0x01 (CLEAR_FEATURE), wValue = 0 (ENDPOINT_HALT)
         val rc = connection.controlTransfer(
             0x02,
             0x01,
@@ -441,7 +521,6 @@ class ScsiBotDevice(
     }
 
     private fun performResetRecovery() {
-        // Bulk-Only Mass Storage Reset: bmRequestType = 0x21, bRequest = 0xFF
         val rc = connection.controlTransfer(
             0x21,
             0xFF,

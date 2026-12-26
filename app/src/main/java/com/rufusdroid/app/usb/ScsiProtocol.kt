@@ -104,6 +104,11 @@ object ScsiProtocol {
         0x03, 0x00, 0x00, 0x00, (allocationLength and 0xFF).toByte(), 0x00
     )
 
+    fun cdbStartStopUnit(start: Boolean, loadEject: Boolean): ByteArray {
+        val flags = (if (loadEject) 0x02 else 0x00) or (if (start) 0x01 else 0x00)
+        return byteArrayOf(0x1B, 0x00, 0x00, 0x00, flags.toByte(), 0x00)
+    }
+
     fun cdbReadCapacity10(): ByteArray = byteArrayOf(
         0x25, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     )

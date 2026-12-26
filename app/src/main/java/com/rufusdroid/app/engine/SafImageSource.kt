@@ -12,7 +12,8 @@ import java.nio.channels.FileChannel
 data class SelectedIsoInfo(
     val uri: Uri,
     val displayName: String,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val metadata: IsoMetadata = IsoMetadata()
 )
 
 /**
@@ -27,7 +28,7 @@ class SafImageSource(
 ) : ImageSource {
 
     companion object {
-        fun inspect(contentResolver: ContentResolver, uri: Uri): SelectedIsoInfo {
+        fun inspect(contentResolver: ContentResolver, uri: Uri, includeMetadata: Boolean = true): SelectedIsoInfo {
             var name = uri.lastPathSegment ?: "image.iso"
             var size = -1L
 
@@ -55,22 +56,43 @@ class SafImageSource(
                 throw IOException("Ukuran file ISO tidak bisa dibaca atau file kosong.")
             }
 
-            return SelectedIsoInfo(uri = uri, displayName = name, sizeBytes = size)
+            val metadata = if (includeMetadata) {
+                try {
+                    openBasic(contentResolver, uri, name, size).use { src ->
+                        IsoMetadataReader.read(src)
+                    }
+                } catch (_: Exception) {
+                    IsoMetadata()
+                }
+            } else {
+                IsoMetadata()
+            }
+
+            return SelectedIsoInfo(uri = uri, displayName = name, sizeBytes = size, metadata = metadata)
         }
 
         fun open(contentResolver: ContentResolver, uri: Uri): SafImageSource {
-            val info = inspect(contentResolver, uri)
+            val info = inspect(contentResolver, uri, includeMetadata = false)
+            return openBasic(contentResolver, uri, info.displayName, info.sizeBytes)
+        }
+
+        private fun openBasic(
+            contentResolver: ContentResolver,
+            uri: Uri,
+            name: String,
+            fallbackSize: Long
+        ): SafImageSource {
             val pfd = contentResolver.openFileDescriptor(uri, "r")
                 ?: throw IOException("Gagal membuka file descriptor untuk $uri")
             val stream = FileInputStream(pfd.fileDescriptor)
             val channel = stream.channel
             val actualSize = try {
                 val chSize = channel.size()
-                if (chSize > 0L) chSize else info.sizeBytes
+                if (chSize > 0L) chSize else fallbackSize
             } catch (_: Exception) {
-                info.sizeBytes
+                fallbackSize
             }
-            return SafImageSource(pfd, stream, channel, info.displayName, actualSize)
+            return SafImageSource(pfd, stream, channel, name, actualSize)
         }
     }
 
