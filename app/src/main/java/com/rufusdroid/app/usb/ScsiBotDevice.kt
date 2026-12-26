@@ -19,7 +19,8 @@ class ScsiBotDevice(
 
     companion object {
         private const val USB_TIMEOUT_MS = 10_000
-        private const val CONTROL_TIMEOUT_MS = 2_000
+        private const val INIT_TIMEOUT_MS = 2_000
+        private const val CONTROL_TIMEOUT_MS = 1_500
         // Safe per-call bulk transfer slice across Android kernels (including older USBFS limits).
         private const val MAX_BULK_TRANSFER_BYTES = 16 * 1024
         // Max bytes per single SCSI READ(10) / WRITE(10) command.
@@ -29,6 +30,7 @@ class ScsiBotDevice(
     private val tagCounter = AtomicInteger(1)
     private val cswBuffer = ByteArray(ScsiProtocol.CSW_SIZE)
     private var closed = false
+    private var activeLun = 0
 
     override var blockSize: Int = 512
         private set
@@ -40,49 +42,28 @@ class ScsiBotDevice(
         private set
 
     fun initialize() {
-        logger("SCSI: Menjalankan INQUIRY...")
-        val inqBuf = ByteArray(36)
-        executeCommandWithSense(
-            cdb = ScsiProtocol.cdbInquiry(36),
-            direction = ScsiProtocol.FLAG_DATA_IN,
-            data = inqBuf,
-            offset = 0,
-            length = inqBuf.size
-        )
-        val inquiry = ScsiProtocol.parseInquiry(inqBuf)
+        val inquiry = probeInquiryWithFallback()
         vendor = inquiry.vendor
         product = inquiry.product
-        logger("SCSI: Teridentifikasi '$vendor $product'")
+        logger("SCSI: Teridentifikasi '$vendor $product' (LUN $activeLun)")
 
-        // Wait until the drive clears initial Unit Attention / Not Ready states.
-        var ready = false
-        for (attempt in 1..8) {
-            val csw = executeRawCommand(
-                cdb = ScsiProtocol.cdbTestUnitReady(),
-                direction = ScsiProtocol.FLAG_DATA_OUT,
-                data = null,
+        val maxLun = queryMaxLun()
+        val readyLun = waitForReadyLun(maxLun)
+        if (readyLun != activeLun) {
+            activeLun = readyLun
+            logger("SCSI: Beralih ke LUN $activeLun, menjalankan ulang INQUIRY...")
+            val inqBuf = ByteArray(36)
+            executeCommandWithSense(
+                cdb = ScsiProtocol.cdbInquiry(36),
+                direction = ScsiProtocol.FLAG_DATA_IN,
+                data = inqBuf,
                 offset = 0,
-                length = 0
+                length = inqBuf.size
             )
-            if (csw.status == ScsiProtocol.CSW_STATUS_PASSED) {
-                ready = true
-                logger("SCSI: TEST UNIT READY sukses (percobaan $attempt)")
-                break
-            } else if (csw.status == ScsiProtocol.CSW_STATUS_FAILED) {
-                val sense = readRequestSense()
-                logger("SCSI: Unit belum siap (percobaan $attempt): $sense")
-                if (sense.senseKey == 0x06 || sense.senseKey == 0x02) {
-                    Thread.sleep(200)
-                } else {
-                    Thread.sleep(200)
-                }
-            } else {
-                logger("SCSI: Phase error pada TEST UNIT READY, melakukan BOT reset...")
-                performResetRecovery()
-            }
-        }
-        if (!ready) {
-            throw IOException("Flashdisk tidak kunjung siap (TEST UNIT READY gagal).")
+            val lunInq = ScsiProtocol.parseInquiry(inqBuf)
+            vendor = lunInq.vendor
+            product = lunInq.product
+            logger("SCSI: LUN $activeLun teridentifikasi '$vendor $product'")
         }
 
         val capBuf = ByteArray(8)
@@ -97,6 +78,120 @@ class ScsiBotDevice(
         blockSize = cap.blockSize
         blockCount = cap.blockCount
         logger("SCSI: Kapasitas = $blockCount sektor x $blockSize byte ($capacityBytes byte)")
+    }
+
+    private fun probeInquiryWithFallback(): ScsiProtocol.InquiryData {
+        val strategies: List<Pair<String, () -> Unit>> = listOf(
+            "1/5 langsung (tanpa reset)" to {},
+            "2/5 ulang langsung (flip toggle)" to { Thread.sleep(100) },
+            "3/5 clear halt IN/OUT" to {
+                clearEndpointHalt(bulkIn)
+                clearEndpointHalt(bulkOut)
+                Thread.sleep(150)
+            },
+            "4/5 BOT reset recovery" to {
+                performResetRecovery()
+                Thread.sleep(300)
+            },
+            "5/5 setInterface + BOT reset" to {
+                val ok = connection.setInterface(usbInterface)
+                logger("SCSI: setInterface paksa = $ok")
+                performResetRecovery()
+                Thread.sleep(300)
+            }
+        )
+
+        var lastError: Exception? = null
+        for ((label, prepare) in strategies) {
+            try {
+                logger("SCSI: INQUIRY strategi $label...")
+                prepare()
+                val inqBuf = ByteArray(36)
+                val csw = executeRawCommand(
+                    cdb = ScsiProtocol.cdbInquiry(36),
+                    direction = ScsiProtocol.FLAG_DATA_IN,
+                    data = inqBuf,
+                    offset = 0,
+                    length = inqBuf.size,
+                    timeoutMs = INIT_TIMEOUT_MS,
+                    clearOnError = false,
+                    autoResetOnCswFail = false
+                )
+                if (csw.status == ScsiProtocol.CSW_STATUS_PASSED) {
+                    return ScsiProtocol.parseInquiry(inqBuf)
+                }
+                logger("SCSI: INQUIRY status=${csw.status} (residue=${csw.dataResidue}) pada strategi $label")
+                if (csw.status == ScsiProtocol.CSW_STATUS_FAILED) {
+                    val sense = readRequestSense()
+                    logger("SCSI: INQUIRY sense: $sense")
+                }
+                lastError = IOException("INQUIRY CSW status=${csw.status}")
+            } catch (e: Exception) {
+                logger("SCSI: Strategi $label gagal: ${e.message}")
+                lastError = e
+            }
+        }
+
+        throw IOException(
+            "Semua strategi INQUIRY gagal. Kemungkinan card reader/hub butuh daya eksternal " +
+                "atau firmware USB-nya tidak merespons BOT. Detail terakhir: ${lastError?.message}"
+        )
+    }
+
+    private fun queryMaxLun(): Int {
+        val buf = ByteArray(1)
+        val rc = connection.controlTransfer(
+            0xA1, // Device-to-host, Class, Interface
+            0xFE, // GET_MAX_LUN
+            0x0000,
+            usbInterface.id,
+            buf,
+            1,
+            CONTROL_TIMEOUT_MS
+        )
+        return if (rc == 1) {
+            val maxLun = buf[0].toInt() and 0x0F
+            logger("SCSI: GET_MAX_LUN = $maxLun")
+            maxLun
+        } else {
+            logger("SCSI: GET_MAX_LUN rc=$rc (single-LUN default = 0)")
+            0
+        }
+    }
+
+    private fun waitForReadyLun(maxLun: Int): Int {
+        val attemptsPerLun = if (maxLun > 0) 3 else 8
+        for (lun in 0..maxLun) {
+            activeLun = lun
+            for (attempt in 1..attemptsPerLun) {
+                val csw = executeRawCommand(
+                    cdb = ScsiProtocol.cdbTestUnitReady(),
+                    direction = ScsiProtocol.FLAG_DATA_OUT,
+                    data = null,
+                    offset = 0,
+                    length = 0
+                )
+                if (csw.status == ScsiProtocol.CSW_STATUS_PASSED) {
+                    logger("SCSI: TEST UNIT READY sukses di LUN $lun (percobaan $attempt)")
+                    return lun
+                } else if (csw.status == ScsiProtocol.CSW_STATUS_FAILED) {
+                    val sense = readRequestSense()
+                    logger("SCSI: LUN $lun belum siap (percobaan $attempt): $sense")
+                    // SenseKey 0x02, ASC 0x3A = Medium not present (empty card slot).
+                    if (sense.senseKey == 0x02 && sense.asc == 0x3A && maxLun > 0) {
+                        break
+                    }
+                    Thread.sleep(200)
+                } else {
+                    logger("SCSI: Phase error pada TEST UNIT READY (LUN $lun), melakukan BOT reset...")
+                    performResetRecovery()
+                }
+            }
+        }
+        throw IOException(
+            "Kartu SD / flashdisk tidak siap atau slot kosong (TEST UNIT READY gagal di LUN 0..$maxLun). " +
+                "Pastikan microSD terpasang rapat."
+        )
     }
 
     override fun readSectors(lba: Long, sectorCount: Int, buffer: ByteArray, offset: Int) {
@@ -161,7 +256,7 @@ class ScsiBotDevice(
             }
             ScsiProtocol.CSW_STATUS_FAILED -> {
                 val sense = readRequestSense()
-                // Many inexpensive USB flash drives return ILLEGAL REQUEST (0x05) for SYNC CACHE.
+                // Many inexpensive USB flash drives & card readers return ILLEGAL REQUEST (0x05) for SYNC CACHE.
                 if (sense.senseKey == 0x05) {
                     logger("SCSI: Peringatan — drive tidak mendukung SYNCHRONIZE CACHE ($sense), diabaikan.")
                 } else {
@@ -218,7 +313,8 @@ class ScsiBotDevice(
                 direction = ScsiProtocol.FLAG_DATA_IN,
                 data = senseBuf,
                 offset = 0,
-                length = senseBuf.size
+                length = senseBuf.size,
+                timeoutMs = INIT_TIMEOUT_MS
             )
             ScsiProtocol.parseRequestSense(senseBuf)
         } catch (e: Exception) {
@@ -232,44 +328,69 @@ class ScsiBotDevice(
         direction: Byte,
         data: ByteArray?,
         offset: Int,
-        length: Int
+        length: Int,
+        timeoutMs: Int = USB_TIMEOUT_MS,
+        clearOnError: Boolean = true,
+        autoResetOnCswFail: Boolean = true
     ): ScsiProtocol.Csw {
         val tag = tagCounter.getAndIncrement()
         val cbw = ScsiProtocol.buildCbw(
             tag = tag,
             transferLength = length,
             directionFlag = direction,
-            cdb = cdb
+            cdb = cdb,
+            lun = activeLun
         )
 
         // 1. Command Phase (CBW)
-        val cbwSent = connection.bulkTransfer(bulkOut, cbw, cbw.size, USB_TIMEOUT_MS)
+        val tCbw = System.nanoTime()
+        val cbwSent = connection.bulkTransfer(bulkOut, cbw, cbw.size, timeoutMs)
+        val cbwMs = (System.nanoTime() - tCbw) / 1_000_000L
         if (cbwSent != ScsiProtocol.CBW_SIZE) {
-            logger("SCSI: Gagal kirim CBW (sent=$cbwSent), mencoba reset recovery...")
-            performResetRecovery()
-            throw IOException("Gagal mengirim CBW ke USB (sent=$cbwSent)")
+            logger("SCSI: Gagal kirim CBW (sent=$cbwSent, ${cbwMs}ms)")
+            if (autoResetOnCswFail) {
+                performResetRecovery()
+            }
+            throw IOException("Gagal mengirim CBW ke USB (sent=$cbwSent, ${cbwMs}ms)")
         }
 
         // 2. Data Phase (optional)
         if (length > 0 && data != null) {
             val endpoint = if (direction == ScsiProtocol.FLAG_DATA_IN) bulkIn else bulkOut
-            val ok = transferAll(endpoint, data, offset, length)
+            val tData = System.nanoTime()
+            val ok = transferAll(endpoint, data, offset, length, timeoutMs)
+            val dataMs = (System.nanoTime() - tData) / 1_000_000L
             if (!ok) {
-                // On STALL during data phase, BOT spec requires clearing halt and reading CSW.
-                logger("SCSI: STALL/error pada fase data (${if (endpoint == bulkIn) "IN" else "OUT"}), clear halt...")
-                clearEndpointHalt(endpoint)
+                val kind = if (dataMs >= timeoutMs - 200) "TIMEOUT" else "STALL/err"
+                val dir = if (endpoint == bulkIn) "IN" else "OUT"
+                logger("SCSI: $kind fase data $dir (${dataMs}ms)")
+                if (clearOnError) {
+                    clearEndpointHalt(endpoint)
+                }
             }
         }
 
         // 3. Status Phase (CSW)
-        var cswRead = connection.bulkTransfer(bulkIn, cswBuffer, cswBuffer.size, USB_TIMEOUT_MS)
+        val tCsw = System.nanoTime()
+        var cswRead = connection.bulkTransfer(bulkIn, cswBuffer, cswBuffer.size, timeoutMs)
+        val cswMs = (System.nanoTime() - tCsw) / 1_000_000L
         if (cswRead < 0) {
-            logger("SCSI: STALL saat baca CSW, clear halt & coba baca ulang...")
-            clearEndpointHalt(bulkIn)
-            cswRead = connection.bulkTransfer(bulkIn, cswBuffer, cswBuffer.size, USB_TIMEOUT_MS)
+            val kind = if (cswMs >= timeoutMs - 200) "TIMEOUT" else "STALL/err"
+            logger("SCSI: $kind baca CSW (${cswMs}ms)")
+            if (clearOnError) {
+                clearEndpointHalt(bulkIn)
+                val tRetry = System.nanoTime()
+                cswRead = connection.bulkTransfer(bulkIn, cswBuffer, cswBuffer.size, timeoutMs)
+                val retryMs = (System.nanoTime() - tRetry) / 1_000_000L
+                if (cswRead < 0) {
+                    logger("SCSI: Retry CSW gagal (read=$cswRead, ${retryMs}ms)")
+                }
+            }
         }
         if (cswRead != ScsiProtocol.CSW_SIZE) {
-            performResetRecovery()
+            if (autoResetOnCswFail) {
+                performResetRecovery()
+            }
             throw IOException("Gagal membaca CSW dari USB (read=$cswRead)")
         }
 
@@ -280,7 +401,8 @@ class ScsiBotDevice(
         endpoint: UsbEndpoint,
         buffer: ByteArray,
         offset: Int,
-        length: Int
+        length: Int,
+        timeoutMs: Int
     ): Boolean {
         var transferredTotal = 0
         while (transferredTotal < length) {
@@ -290,13 +412,9 @@ class ScsiBotDevice(
                 buffer,
                 offset + transferredTotal,
                 toSend,
-                USB_TIMEOUT_MS
+                timeoutMs
             )
-            if (result < 0) {
-                return false
-            }
-            if (result == 0) {
-                // Short/zero packet indicates premature end of transfer.
+            if (result <= 0) {
                 return false
             }
             transferredTotal += result
@@ -310,7 +428,7 @@ class ScsiBotDevice(
 
     private fun clearEndpointHalt(endpoint: UsbEndpoint) {
         // bmRequestType = 0x02 (Host-to-device, Standard, Endpoint), bRequest = 0x01 (CLEAR_FEATURE), wValue = 0 (ENDPOINT_HALT)
-        connection.controlTransfer(
+        val rc = connection.controlTransfer(
             0x02,
             0x01,
             0x0000,
@@ -319,11 +437,12 @@ class ScsiBotDevice(
             0,
             CONTROL_TIMEOUT_MS
         )
+        logger("SCSI: clearHalt(0x%02X) rc=$rc".format(endpoint.address))
     }
 
     private fun performResetRecovery() {
         // Bulk-Only Mass Storage Reset: bmRequestType = 0x21, bRequest = 0xFF
-        connection.controlTransfer(
+        val rc = connection.controlTransfer(
             0x21,
             0xFF,
             0x0000,
@@ -332,6 +451,7 @@ class ScsiBotDevice(
             0,
             CONTROL_TIMEOUT_MS
         )
+        logger("SCSI: BOT Reset rc=$rc")
         clearEndpointHalt(bulkIn)
         clearEndpointHalt(bulkOut)
     }

@@ -113,6 +113,16 @@ class UsbDriveManager(private val context: Context) {
             throw IOException("Izin USB belum diberikan untuk perangkat ini.")
         }
 
+        // Log all interfaces for debugging USB hubs & card readers.
+        for (i in 0 until device.interfaceCount) {
+            val intf = device.getInterface(i)
+            logger(
+                "USB: [intf #$i] id=${intf.id} alt=${intf.alternateSetting} " +
+                    "cls=${intf.interfaceClass} sub=${intf.interfaceSubclass} " +
+                    "proto=0x%02X eps=${intf.endpointCount}".format(intf.interfaceProtocol)
+            )
+        }
+
         val botInterface = findBotInterface(device)
             ?: throw IOException("Interface Bulk-Only Transport (0x50) tidak ditemukan (kemungkinan UASP-only).")
 
@@ -128,11 +138,27 @@ class UsbDriveManager(private val context: Context) {
             throw IOException("Gagal mengklaim interface USB (driver kernel mungkin masih mengunci drive).")
         }
 
-        val altSet = connection.setInterface(botInterface)
+        // Only send SET_INTERFACE when multiple alternate settings exist (e.g., UASP + BOT)
+        // or when selecting a non-zero alternate setting. Cheap card readers like 14CD:1212
+        // can lose USB data-toggle sync or freeze if SET_INTERFACE(0, 0) is sent unconditionally.
+        val altCount = (0 until device.interfaceCount).count {
+            device.getInterface(it).id == botInterface.id
+        }
+        val setIntfInfo = if (altCount > 1 || botInterface.alternateSetting != 0) {
+            val ok = connection.setInterface(botInterface)
+            "setInterface=$ok"
+        } else {
+            "setInterface=skip(alt tunggal)"
+        }
+
         logger(
             "USB: Interface id=${botInterface.id} alt=${botInterface.alternateSetting} " +
-                "diklaim (setInterface=$altSet, IN=0x%02X, OUT=0x%02X)".format(bulkIn.address, bulkOut.address)
+                "diklaim ($setIntfInfo, IN=0x%02X/${bulkIn.maxPacketSize}B, OUT=0x%02X/${bulkOut.maxPacketSize}B)"
+                    .format(bulkIn.address, bulkOut.address)
         )
+
+        // Brief settle delay after detaching Android's usb-storage kernel driver.
+        Thread.sleep(150)
 
         val scsiDevice = ScsiBotDevice(connection, botInterface, bulkIn, bulkOut, logger)
         try {
