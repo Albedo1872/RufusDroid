@@ -91,8 +91,7 @@ fun FormatTab(
 
             if (request.operation == FormatOperation.WIPE_ONLY) {
                 Text(
-                    "Menghapus 1 MB awal (MBR/GPT) dan 33 sektor akhir (backup GPT). " +
-                        "Berguna untuk membersihkan struktur drive setelah DD Mode sebelum dipartisi ulang.",
+"Menghapus tabel partisi MBR/GPT (1 MB awal & akhir)."
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -256,19 +255,6 @@ fun FormatTab(
                     )
                 }
 
-                if (request.filesystem == TargetFilesystem.NTFS) {
-                    Text(
-                        "Catatan: Beberapa file manager bawaan Android tidak dapat membuka partisi NTFS secara langsung. NTFS terbaca normal di Windows, Linux, dan Ventoy.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else if (request.filesystem == TargetFilesystem.EXT4) {
-                    Text(
-                        "Catatan: File manager bawaan Android dan Windows umumnya tidak dapat membuka partisi ext4 secara langsung. Cocok untuk Linux dan partisi persisten Live USB.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
 
             if (isBusy) {

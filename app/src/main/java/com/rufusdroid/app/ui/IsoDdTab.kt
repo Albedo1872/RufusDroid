@@ -141,15 +141,6 @@ fun IsoDdTab(
                     }
                 }
 
-                if (bootSelection == BootSelection.WINDOWS_ISO) {
-                    Text(
-                        "Mengekstrak ISO Windows (UDF / ISO9660) langsung ke partisi NTFS (mendukung install.wim > 4 GB) " +
-                            "plus bootloader UEFI:NTFS dan opsi autounattend.xml.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
                 if (selectedIso != null) {
                     Text(selectedIso.displayName, fontWeight = FontWeight.Medium)
                     val meta = selectedIso.metadata
@@ -202,7 +193,7 @@ fun IsoDdTab(
                     }
                 } else {
                     Text(
-                        "Belum ada file dipilih. DD Mode cocok untuk ISO Linux (Alpine, CachyOS, Arch, Ubuntu) atau file .img mentah.",
+                        "Belum ada file dipilih.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -283,7 +274,7 @@ fun IsoDdTab(
                                 } else if (maxPersistBytes < minPersistBytes) {
                                     "Sisa ruang di drive tidak cukup untuk partisi persisten."
                                 } else {
-                                    "Simpan perubahan di Live Linux (tersedia ${Formatters.formatBytes(maxPersistBytes)})."
+                                    "Tersedia ${Formatters.formatBytes(maxPersistBytes)}"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -399,11 +390,6 @@ fun IsoDdTab(
                             )
                         }
 
-                        Text(
-                            "Catatan: Karena ISO hybrid bersifat read-only, persistensi hanya aktif otomatis jika ISO menyediakan opsi boot Persistence (atau tambahkan parameter boot manual di GRUB).",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         if (!selectedIso.metadata.isHybridMbr) {
                             Text(
                                 "Peringatan: ISO ini belum terdeteksi sebagai Hybrid MBR. Jika tidak memiliki tabel partisi GPT, penambahan partisi persisten akan gagal.",
@@ -516,12 +502,6 @@ fun IsoDdTab(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
-                    } else {
-                        Text(
-                            "Catatan: Mendukung boot UEFI (GPT/MBR) via UEFI:NTFS. Untuk PC Legacy BIOS murni, gunakan tab Ventoy.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -551,14 +531,12 @@ fun IsoDdTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Mode kecepatan-tinggi", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                        Text(
-                            "Pakai buffer USB 128 KB / 256 KB. Turun otomatis ke mode standar jika controller menolak.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        "Mode kecepatan-tinggi (256 KB)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
                     Switch(
                         checked = highSpeed,

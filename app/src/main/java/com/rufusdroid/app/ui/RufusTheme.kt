@@ -601,3 +601,50 @@ fun ThemeModeIcon(
         }
     }
 }
+
+/**
+ * Crisp Canvas icon for contextual Help ("?" inside a circular outline).
+ */
+@Composable
+fun HelpCircleIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension * 0.42f
+        val sw = size.minDimension * 0.085f
+
+        drawCircle(
+            color = tint,
+            radius = r,
+            style = Stroke(width = sw)
+        )
+
+        val qPath = Path().apply {
+            moveTo(cx - r * 0.24f, cy - r * 0.20f)
+            cubicTo(
+                cx - r * 0.24f, cy - r * 0.50f,
+                cx + r * 0.27f, cy - r * 0.50f,
+                cx + r * 0.27f, cy - r * 0.19f
+            )
+            cubicTo(
+                cx + r * 0.27f, cy - r * 0.01f,
+                cx, cy + r * 0.02f,
+                cx, cy + r * 0.16f
+            )
+        }
+        drawPath(
+            path = qPath,
+            color = tint,
+            style = Stroke(width = sw, cap = StrokeCap.Round)
+        )
+
+        drawCircle(
+            color = tint,
+            radius = sw * 0.65f,
+            center = Offset(cx, cy + r * 0.39f)
+        )
+    }
+}
