@@ -558,6 +558,7 @@ private fun MiniDownloadBrowser(
                                 )
                             )
                         }
+                        tag = initialUrl
                         loadUrl(initialUrl)
                         webViewRef = this
                     }
