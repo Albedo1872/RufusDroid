@@ -1,5 +1,6 @@
 package com.rufusdroid.app.service
 
+import com.rufusdroid.app.usb.UsbProbeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,8 +24,11 @@ data class FlashUiState(
     val status: FlashStatus = FlashStatus.IDLE,
     val bytesProcessed: Long = 0L,
     val totalBytes: Long = 0L,
+    val isoTotalBytes: Long = 0L,
     val speedMBps: Double = 0.0,
+    val averageSpeedMBps: Double = 0.0,
     val etaSeconds: Long = 0L,
+    val elapsedSeconds: Long = 0L,
     val message: String = "Siap.",
     val errorMessage: String? = null
 ) {
@@ -48,12 +52,27 @@ object FlashStateHolder {
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     val logs: StateFlow<List<String>> = _logs.asStateFlow()
 
+    private val _probeStates = MutableStateFlow<Map<Int, UsbProbeState>>(emptyMap())
+    val probeStates: StateFlow<Map<Int, UsbProbeState>> = _probeStates.asStateFlow()
+
     fun updateState(transform: (FlashUiState) -> FlashUiState) {
         _state.update(transform)
     }
 
     fun resetToIdle() {
         _state.value = FlashUiState()
+    }
+
+    fun setProbeState(deviceId: Int, probeState: UsbProbeState) {
+        _probeStates.update { it + (deviceId to probeState) }
+    }
+
+    fun retainProbeStates(activeDeviceIds: Set<Int>) {
+        _probeStates.update { current -> current.filterKeys { it in activeDeviceIds } }
+    }
+
+    fun clearProbeStates() {
+        _probeStates.value = emptyMap()
     }
 
     fun log(message: String) {

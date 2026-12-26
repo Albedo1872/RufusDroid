@@ -21,6 +21,7 @@ import com.rufusdroid.app.engine.FlashPhase
 import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.SafImageSource
 import com.rufusdroid.app.usb.UsbDriveManager
+import com.rufusdroid.app.usb.UsbProbeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,7 @@ class FlashService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startForegroundWithNotification("Menyiapkan flashdisk...", 0, indeterminate = true)
+                startForegroundWithNotification("Menyiapkan drive USB...", 0, indeterminate = true)
                 beginFlashing(deviceId, Uri.parse(uriStr), verify)
             }
             ACTION_CANCEL -> {
@@ -111,7 +112,11 @@ class FlashService : Service() {
         wakeLock.setReferenceCounted(false)
 
         flashJob = serviceScope.launch {
-            var lastNotifNs = 0L
+            var lastNotifNs = System.nanoTime() - 500_000_000L
+            var sourceSizeBytes = 0L
+            var writeStartNs = 0L
+            var writeEndNs = 0L
+
             try {
                 wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS)
                 FlashStateHolder.log("=== MULAI SESI FLASH ===")
@@ -123,14 +128,38 @@ class FlashService : Service() {
                     ?: throw IOException("Perangkat USB tidak lagi terhubung.")
 
                 SafImageSource.open(contentResolver, isoUri).use { source ->
-                    FlashStateHolder.log("ISO: '${source.displayName}' (${Formatters.formatBytes(source.sizeBytes)})")
+                    sourceSizeBytes = source.sizeBytes
+                    FlashStateHolder.log("ISO: '${source.displayName}' (${Formatters.formatBytes(sourceSizeBytes)})")
+                    FlashStateHolder.updateState {
+                        it.copy(isoTotalBytes = sourceSizeBytes)
+                    }
+
                     driveManager.openBotDevice(usbDevice, FlashStateHolder::log).use { botDevice ->
+                        // Cache confirmed drive capacity so the UI card stays accurate.
+                        FlashStateHolder.setProbeState(
+                            deviceId,
+                            UsbProbeState.Ready(
+                                vendor = botDevice.vendor,
+                                product = botDevice.product,
+                                blockSize = botDevice.blockSize,
+                                blockCount = botDevice.blockCount,
+                                capacityBytes = botDevice.capacityBytes
+                            )
+                        )
+
                         val flasher = DdFlasher(logger = FlashStateHolder::log)
+                        writeStartNs = System.nanoTime()
+
                         flasher.flash(
                             source = source,
                             device = botDevice,
                             verifyFirstBytes = if (verify) VERIFY_BYTES_4MB else 0L
                         ) { progress ->
+                            val nowNs = System.nanoTime()
+                            if (progress.phase == FlashPhase.SYNCING && writeEndNs == 0L) {
+                                writeEndNs = nowNs
+                            }
+
                             val status = when (progress.phase) {
                                 FlashPhase.WRITING -> FlashStatus.WRITING
                                 FlashPhase.SYNCING -> FlashStatus.SYNCING
@@ -146,6 +175,7 @@ class FlashService : Service() {
                                     status = status,
                                     bytesProcessed = progress.bytesProcessed,
                                     totalBytes = progress.totalBytes,
+                                    isoTotalBytes = sourceSizeBytes,
                                     speedMBps = progress.speedMBps,
                                     etaSeconds = progress.etaSeconds,
                                     message = msg,
@@ -153,13 +183,12 @@ class FlashService : Service() {
                                 )
                             }
 
-                            val nowNs = System.nanoTime()
                             if (nowNs - lastNotifNs >= 500_000_000L || progress.phase == FlashPhase.SYNCING) {
                                 val pct = if (progress.totalBytes > 0) {
                                     ((progress.bytesProcessed * 100) / progress.totalBytes).toInt().coerceIn(0, 100)
                                 } else 0
                                 val notifText = if (progress.phase == FlashPhase.SYNCING) {
-                                    "Menyimpan cache ke flashdisk..."
+                                    "Menyimpan cache ke drive USB..."
                                 } else {
                                     String.format(
                                         Locale.US,
@@ -179,20 +208,39 @@ class FlashService : Service() {
                     }
                 }
 
+                val endNs = if (writeEndNs > 0L) writeEndNs else System.nanoTime()
+                val elapsedSecDouble = maxOf(0.001, (endNs - writeStartNs) / 1_000_000_000.0)
+                val elapsedSec = maxOf(1L, elapsedSecDouble.toLong())
+                val avgMBps = if (sourceSizeBytes > 0L) {
+                    (sourceSizeBytes / (1024.0 * 1024.0)) / elapsedSecDouble
+                } else 0.0
+
                 FlashStateHolder.updateState {
                     it.copy(
                         status = FlashStatus.DONE,
-                        bytesProcessed = it.totalBytes,
-                        speedMBps = 0.0,
+                        bytesProcessed = sourceSizeBytes,
+                        totalBytes = sourceSizeBytes,
+                        isoTotalBytes = sourceSizeBytes,
+                        speedMBps = avgMBps,
+                        averageSpeedMBps = avgMBps,
                         etaSeconds = 0L,
-                        message = "Selesai! Flashdisk aman dicabut.",
+                        elapsedSeconds = elapsedSec,
+                        message = "Selesai! Flashdisk/SD card aman dicabut.",
                         errorMessage = null
                     )
                 }
-                FlashStateHolder.log("=== FLASH SUKSES ===")
+                FlashStateHolder.log(
+                    String.format(
+                        Locale.US,
+                        "=== FLASH SUKSES (%s, rata-rata %.2f MB/s, %s) ===",
+                        Formatters.formatBytes(sourceSizeBytes),
+                        avgMBps,
+                        Formatters.formatEta(elapsedSec)
+                    )
+                )
                 notificationManager.notify(
                     NOTIFICATION_ID + 1,
-                    buildNotification("Flash selesai! Aman untuk mencabut flashdisk.", 100, indeterminate = false, ongoing = false)
+                    buildNotification("Flash selesai! Aman untuk mencabut drive USB.", 100, indeterminate = false, ongoing = false)
                 )
             } catch (ce: CancellationException) {
                 FlashStateHolder.log("STATUS: Dibatalkan oleh pengguna.")
@@ -201,7 +249,7 @@ class FlashService : Service() {
                         status = FlashStatus.CANCELLED,
                         speedMBps = 0.0,
                         etaSeconds = 0L,
-                        message = "Dibatalkan. Data di flashdisk mungkin tidak lengkap."
+                        message = "Dibatalkan. Data di drive USB mungkin tidak lengkap."
                     )
                 }
             } catch (e: Throwable) {
@@ -273,7 +321,7 @@ class FlashService : Service() {
             "Proses Flashing USB",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Menampilkan progres penulisan image ISO ke flashdisk OTG."
+            description = "Menampilkan progres penulisan image ISO ke drive USB OTG."
         }
         notificationManager.createNotificationChannel(channel)
     }

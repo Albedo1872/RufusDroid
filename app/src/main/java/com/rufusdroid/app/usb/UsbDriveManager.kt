@@ -9,7 +9,27 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.Build
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
+
+sealed class UsbProbeState {
+    data object Idle : UsbProbeState()
+    data object Probing : UsbProbeState()
+    data class Ready(
+        val vendor: String,
+        val product: String,
+        val blockSize: Int,
+        val blockCount: Long,
+        val capacityBytes: Long
+    ) : UsbProbeState() {
+        val scsiLabel: String
+            get() = listOf(vendor.trim(), product.trim())
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+                .ifEmpty { "USB Storage" }
+    }
+    data class Error(val reason: String) : UsbProbeState()
+}
 
 data class UsbDriveInfo(
     val deviceId: Int,
@@ -106,6 +126,36 @@ class UsbDriveManager(private val context: Context) {
         }
         val pendingIntent = PendingIntent.getBroadcast(context, device.deviceId, intent, flags)
         usbManager.requestPermission(device, pendingIntent)
+    }
+
+    /**
+     * Briefly opens the drive over SCSI BOT to read INQUIRY & READ CAPACITY (10).
+     * Android's UsbDevice API does not expose storage capacity directly without probing.
+     */
+    fun probeDevice(device: UsbDevice, logger: (String) -> Unit): UsbProbeState {
+        if (!usbManager.hasPermission(device)) {
+            return UsbProbeState.Idle
+        }
+        val trace = mutableListOf<String>()
+        return try {
+            openBotDevice(device) { line -> trace.add(line) }.use { scsi ->
+                UsbProbeState.Ready(
+                    vendor = scsi.vendor,
+                    product = scsi.product,
+                    blockSize = scsi.blockSize,
+                    blockCount = scsi.blockCount,
+                    capacityBytes = scsi.capacityBytes
+                )
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            // Only emit verbose SCSI trace when probing fails, keeping Live Log tidy on success.
+            trace.forEach { logger("PROBE: $it") }
+            val msg = e.message ?: "Gagal membaca kapasitas"
+            logger("PROBE ERROR: $msg")
+            UsbProbeState.Error(msg)
+        }
     }
 
     fun openBotDevice(device: UsbDevice, logger: (String) -> Unit): ScsiBotDevice {

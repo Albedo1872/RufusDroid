@@ -12,18 +12,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +65,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,13 +74,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.rufusdroid.app.engine.Formatters
 import com.rufusdroid.app.engine.SafImageSource
 import com.rufusdroid.app.engine.SelectedIsoInfo
@@ -84,6 +92,12 @@ import com.rufusdroid.app.service.FlashStateHolder
 import com.rufusdroid.app.service.FlashStatus
 import com.rufusdroid.app.usb.UsbDriveInfo
 import com.rufusdroid.app.usb.UsbDriveManager
+import com.rufusdroid.app.usb.UsbProbeState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -94,16 +108,19 @@ class MainActivity : ComponentActivity() {
     private var pendingConfirmAfterPermission by mutableStateOf(false)
     private var showConfirmDialogState by mutableStateOf(false)
 
+    private val probeMutex = Mutex()
+    private val activeProbeJobs = mutableMapOf<Int, Job>()
+
     private val usbEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
                     FlashStateHolder.log("USB: Perangkat terpasang.")
-                    refreshDrives()
+                    refreshDrives(forceReprobe = false)
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
                     FlashStateHolder.log("USB: Perangkat dicabut.")
-                    refreshDrives()
+                    refreshDrives(forceReprobe = false)
                 }
             }
         }
@@ -120,7 +137,7 @@ class MainActivity : ComponentActivity() {
             }
             val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
             FlashStateHolder.log("USB: Izin untuk ${device?.deviceName ?: "perangkat"} = $granted")
-            refreshDrives()
+            refreshDrives(forceReprobe = false)
             if (granted && pendingConfirmAfterPermission) {
                 pendingConfirmAfterPermission = false
                 showConfirmDialogState = true
@@ -132,19 +149,37 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         driveManager = UsbDriveManager(this)
         registerUsbReceivers()
-        refreshDrives()
+        refreshDrives(forceReprobe = false)
 
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+            val darkTheme = isSystemInDarkTheme()
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !darkTheme
+                controller.isAppearanceLightNavigationBars = !darkTheme
+            }
+
+            val colors = if (darkTheme) darkColorScheme() else lightColorScheme()
             MaterialTheme(colorScheme = colors) {
                 RufusDroidScreen(
                     drives = drivesState,
                     selectedDeviceId = selectedDeviceIdState,
                     showConfirmDialog = showConfirmDialogState,
                     onSelectDevice = { selectedDeviceIdState = it },
-                    onRefreshDrives = { refreshDrives() },
+                    onRefreshDrives = { refreshDrives(forceReprobe = true) },
+                    onRequestPermissionForProbe = { drive ->
+                        if (driveManager.hasPermission(drive.device)) {
+                            probeDrive(drive, force = true)
+                        } else {
+                            pendingConfirmAfterPermission = false
+                            FlashStateHolder.log("USB: Meminta izin akses ke ${drive.displayTitle} untuk membaca ukuran...")
+                            driveManager.requestPermission(drive.device)
+                        }
+                    },
                     onRequestPermissionAndConfirm = { drive ->
                         if (driveManager.hasPermission(drive.device)) {
                             showConfirmDialogState = true
@@ -157,7 +192,13 @@ class MainActivity : ComponentActivity() {
                     onDismissConfirm = { showConfirmDialogState = false },
                     onConfirmFlash = { drive, iso, verify ->
                         showConfirmDialogState = false
-                        FlashService.start(this, drive.deviceId, iso.uri, verify)
+                        // Ensure any in-flight capacity probe finishes cleanly before FlashService claims the USB device.
+                        lifecycleScope.launch {
+                            activeProbeJobs[drive.deviceId]?.let { job ->
+                                if (job.isActive) job.join()
+                            }
+                            FlashService.start(this@MainActivity, drive.deviceId, iso.uri, verify)
+                        }
                     },
                     onCancelFlash = { FlashService.cancel(this) }
                 )
@@ -165,7 +206,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Sync permission badge after returning from system USB dialogs or file picker.
+        refreshDrives(forceReprobe = false)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        refreshDrives(forceReprobe = false)
+    }
+
     override fun onDestroy() {
+        activeProbeJobs.values.forEach { it.cancel() }
+        activeProbeJobs.clear()
         try {
             unregisterReceiver(usbEventReceiver)
         } catch (_: Exception) {
@@ -188,12 +243,61 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, usbPermissionReceiver, permFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    private fun refreshDrives() {
+    private fun refreshDrives(forceReprobe: Boolean) {
         val found = driveManager.scanDrives()
         drivesState = found
+
+        val activeIds = found.map { it.deviceId }.toSet()
+        // Cancel probes for detached devices.
+        activeProbeJobs.keys.filter { it !in activeIds }.forEach { detachedId ->
+            activeProbeJobs.remove(detachedId)?.cancel()
+        }
+
+        val isFlashing = FlashStateHolder.state.value.isActive
+        if (forceReprobe && !isFlashing) {
+            activeProbeJobs.values.forEach { it.cancel() }
+            activeProbeJobs.clear()
+            FlashStateHolder.clearProbeStates()
+        } else {
+            FlashStateHolder.retainProbeStates(activeIds)
+        }
+
         val current = selectedDeviceIdState
         if (current == null || found.none { it.deviceId == current }) {
             selectedDeviceIdState = found.firstOrNull { it.isBotSupported }?.deviceId ?: found.firstOrNull()?.deviceId
+        }
+
+        if (!isFlashing) {
+            found.filter { it.isBotSupported && it.hasPermission }.forEach { drive ->
+                probeDrive(drive, force = forceReprobe)
+            }
+        }
+    }
+
+    private fun probeDrive(drive: UsbDriveInfo, force: Boolean) {
+        if (FlashStateHolder.state.value.isActive) return
+        val existing = FlashStateHolder.probeStates.value[drive.deviceId]
+        if (!force && (existing is UsbProbeState.Ready || existing is UsbProbeState.Probing)) {
+            return
+        }
+        activeProbeJobs[drive.deviceId]?.cancel()
+        FlashStateHolder.setProbeState(drive.deviceId, UsbProbeState.Probing)
+
+        activeProbeJobs[drive.deviceId] = lifecycleScope.launch(Dispatchers.IO) {
+            val result = probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) {
+                    return@withLock null
+                }
+                driveManager.probeDevice(drive.device, FlashStateHolder::log)
+            } ?: return@launch
+
+            FlashStateHolder.setProbeState(drive.deviceId, result)
+            if (result is UsbProbeState.Ready) {
+                FlashStateHolder.log(
+                    "USB: ${drive.displayTitle} -> ${Formatters.formatDriveCapacity(result.capacityBytes)} " +
+                        "(${result.blockCount} sektor x ${result.blockSize} B)"
+                )
+            }
         }
     }
 }
@@ -206,6 +310,7 @@ private fun RufusDroidScreen(
     showConfirmDialog: Boolean,
     onSelectDevice: (Int) -> Unit,
     onRefreshDrives: () -> Unit,
+    onRequestPermissionForProbe: (UsbDriveInfo) -> Unit,
     onRequestPermissionAndConfirm: (UsbDriveInfo) -> Unit,
     onDismissConfirm: () -> Unit,
     onConfirmFlash: (UsbDriveInfo, SelectedIsoInfo, Boolean) -> Unit,
@@ -214,6 +319,7 @@ private fun RufusDroidScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val flashState by FlashStateHolder.state.collectAsStateWithLifecycle()
+    val probeStates by FlashStateHolder.probeStates.collectAsStateWithLifecycle()
     val logs by FlashStateHolder.logs.collectAsStateWithLifecycle()
 
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
@@ -248,10 +354,17 @@ private fun RufusDroidScreen(
     }
 
     val selectedDrive = drives.firstOrNull { it.deviceId == selectedDeviceId }
+    val selectedProbe = selectedDrive?.let { probeStates[it.deviceId] }
+    val isoTooLarge = selectedIso != null &&
+        selectedProbe is UsbProbeState.Ready &&
+        selectedIso!!.sizeBytes > selectedProbe.capacityBytes
+
     val canFlash = !flashState.isActive &&
         selectedDrive != null &&
         selectedDrive.isBotSupported &&
-        selectedIso != null
+        selectedProbe !is UsbProbeState.Probing &&
+        selectedIso != null &&
+        !isoTooLarge
 
     Scaffold(
         topBar = {
@@ -260,7 +373,7 @@ private fun RufusDroidScreen(
                     Column {
                         Text("RufusDroid", fontWeight = FontWeight.Bold)
                         Text(
-                            "MVP 1 · Non-Root DD Mode (SCSI BOT)",
+                            "MVP 1.1 · Non-Root DD Mode (SCSI BOT)",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -287,7 +400,11 @@ private fun RufusDroidScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("1. Flashdisk USB OTG", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "1. Flashdisk / SD Card USB OTG",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         IconButton(onClick = onRefreshDrives, enabled = !flashState.isActive) {
                             Icon(Icons.Default.Refresh, contentDescription = "Refresh USB")
                         }
@@ -295,13 +412,14 @@ private fun RufusDroidScreen(
 
                     if (drives.isEmpty()) {
                         Text(
-                            "Tidak ada flashdisk terdeteksi. Colokkan USB OTG lalu tekan Refresh.",
+                            "Tidak ada drive USB terdeteksi. Colokkan flashdisk atau card reader USB OTG lalu tekan Refresh.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         drives.forEach { drive ->
                             val isSelected = drive.deviceId == selectedDeviceId
+                            val probe = probeStates[drive.deviceId]
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -312,24 +430,104 @@ private fun RufusDroidScreen(
                                     color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
                                 )
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
                                     Text(drive.displayTitle, fontWeight = FontWeight.Medium)
                                     Text(
                                         "VID:PID ${drive.vidPid} · ${drive.deviceName}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    val badge = when {
-                                        drive.isBotSupported && drive.hasPermission -> "BOT siap · Izin aktif"
-                                        drive.isBotSupported -> "BOT siap · Perlu izin USB"
-                                        drive.isUaspDetected -> "UASP-only (belum didukung)"
-                                        else -> "Protokol tidak didukung"
+
+                                    when {
+                                        !drive.isBotSupported -> {
+                                            Text(
+                                                if (drive.isUaspDetected) "UASP-only (belum didukung)" else "Protokol tidak didukung",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                        !drive.hasPermission -> {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "BOT siap · Izinkan USB untuk cek ukuran",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                TextButton(
+                                                    onClick = { onRequestPermissionForProbe(drive) },
+                                                    enabled = !flashState.isActive,
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                                ) {
+                                                    Text("Cek Ukuran", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+                                        probe is UsbProbeState.Probing -> {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(12.dp),
+                                                    strokeWidth = 1.8.dp
+                                                )
+                                                Text(
+                                                    "BOT siap · Membaca kapasitas...",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        probe is UsbProbeState.Ready -> {
+                                            Text(
+                                                "Kapasitas: ${Formatters.formatDriveCapacity(probe.capacityBytes)} · ${probe.blockSize} B/sektor",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                            Text(
+                                                "BOT siap · Izin aktif",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        probe is UsbProbeState.Error -> {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "Gagal baca ukuran (cek kartu/hub)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                TextButton(
+                                                    onClick = { onRequestPermissionForProbe(drive) },
+                                                    enabled = !flashState.isActive,
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                                ) {
+                                                    Text("Coba Lagi", style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            Text(
+                                                "BOT siap · Izin aktif",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        badge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (drive.isBotSupported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                                    )
                                 }
                             }
                         }
@@ -356,6 +554,13 @@ private fun RufusDroidScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    if (isoTooLarge && selectedProbe is UsbProbeState.Ready) {
+                        Text(
+                            "Ukuran ISO melebihi kapasitas drive (${Formatters.formatDriveCapacity(selectedProbe.capacityBytes)}).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                     OutlinedButton(
                         onClick = { isoPickerLauncher.launch(arrayOf("*/*")) },
                         enabled = !flashState.isActive
@@ -376,7 +581,7 @@ private fun RufusDroidScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Verifikasi 4 MB pertama", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                "Baca ulang awal flashdisk setelah selesai untuk memastikan tidak korup.",
+                                "Baca ulang awal drive setelah selesai untuk memastikan tidak korup.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -407,7 +612,9 @@ private fun RufusDroidScreen(
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Flash ke USB (DD Mode)")
+                            Text(
+                                if (selectedProbe is UsbProbeState.Probing) "Membaca kapasitas..." else "Flash ke USB (DD Mode)"
+                            )
                         }
                     }
                 }
@@ -438,21 +645,53 @@ private fun RufusDroidScreen(
                         )
                     }
 
-                    if (flashState.totalBytes > 0L) {
-                        val pct = (flashState.progressFraction * 100f).toInt()
-                        Text(
-                            String.format(
-                                Locale.US,
-                                "%d%% · %s / %s · %.2f MB/s · ETA %s",
-                                pct,
-                                Formatters.formatBytes(flashState.bytesProcessed),
-                                Formatters.formatBytes(flashState.totalBytes),
-                                flashState.speedMBps,
-                                Formatters.formatEta(flashState.etaSeconds)
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace
-                        )
+                    when (flashState.status) {
+                        FlashStatus.DONE -> {
+                            val total = if (flashState.isoTotalBytes > 0L) flashState.isoTotalBytes else flashState.totalBytes
+                            Text(
+                                String.format(
+                                    Locale.US,
+                                    "100%% · %s · rata-rata %.2f MB/s · %s",
+                                    Formatters.formatBytes(total),
+                                    flashState.averageSpeedMBps,
+                                    Formatters.formatEta(flashState.elapsedSeconds)
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        FlashStatus.SYNCING -> {
+                            val total = if (flashState.isoTotalBytes > 0L) flashState.isoTotalBytes else flashState.totalBytes
+                            Text(
+                                String.format(
+                                    Locale.US,
+                                    "100%% · %s · menyimpan cache...",
+                                    Formatters.formatBytes(total)
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        else -> {
+                            if (flashState.totalBytes > 0L) {
+                                val pct = (flashState.progressFraction * 100f).toInt()
+                                val prefix = if (flashState.status == FlashStatus.VERIFYING) "Verifikasi " else ""
+                                Text(
+                                    String.format(
+                                        Locale.US,
+                                        "%s%d%% · %s / %s · %.2f MB/s · ETA %s",
+                                        prefix,
+                                        pct,
+                                        Formatters.formatBytes(flashState.bytesProcessed),
+                                        Formatters.formatBytes(flashState.totalBytes),
+                                        flashState.speedMBps,
+                                        Formatters.formatEta(flashState.etaSeconds)
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
                     }
 
                     flashState.errorMessage?.let { err ->
@@ -530,17 +769,23 @@ private fun RufusDroidScreen(
     }
 
     if (showConfirmDialog && selectedDrive != null && selectedIso != null) {
+        val capacityLine = when (val probe = probeStates[selectedDrive.deviceId]) {
+            is UsbProbeState.Ready -> Formatters.formatDriveCapacity(probe.capacityBytes)
+            is UsbProbeState.Probing -> "Sedang membaca..."
+            else -> "Belum terbaca"
+        }
         AlertDialog(
             onDismissRequest = onDismissConfirm,
             icon = { Icon(Icons.Default.Warning, contentDescription = null) },
-            title = { Text("Hapus & Timpa Flashdisk?") },
+            title = { Text("Hapus & Timpa Drive USB?") },
             text = {
                 Text(
-                    "SEMUA DATA pada flashdisk berikut akan hilang permanen:\n\n" +
+                    "SEMUA DATA pada drive berikut akan hilang permanen:\n\n" +
                         "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
+                        "Kapasitas: $capacityLine\n" +
                         "Image: ${selectedIso!!.displayName}\n" +
                         "Ukuran: ${Formatters.formatBytes(selectedIso!!.sizeBytes)}\n\n" +
-                        "Pastikan ini adalah flashdisk yang benar dan jangan cabut selama proses berlangsung."
+                        "Pastikan ini adalah flashdisk/SD card yang benar dan jangan cabut selama proses berlangsung."
                 )
             },
             confirmButton = {
