@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -72,6 +73,7 @@ import com.awan.sektor.engine.VentoyMenuAlias
 import com.awan.sektor.engine.VentoyMenuTip
 import com.awan.sektor.engine.VentoyThemePreset
 
+@Immutable
 data class VentoyConfigHubUiState(
     val isLoading: Boolean = false,
     val scan: VentoyConfigScanResult? = null,

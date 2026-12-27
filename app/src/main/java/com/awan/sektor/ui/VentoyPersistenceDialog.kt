@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +63,7 @@ import com.awan.sektor.engine.VentoyPersistencePreset
 import com.awan.sektor.engine.VentoyPersistenceRequest
 import com.awan.sektor.engine.VentoyPersistenceScanResult
 
+@Immutable
 data class VentoyPersistenceUiState(
     val isLoading: Boolean = false,
     val scan: VentoyPersistenceScanResult? = null,

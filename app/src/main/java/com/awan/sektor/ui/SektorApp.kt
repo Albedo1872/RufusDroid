@@ -1,5 +1,11 @@
 package com.awan.sektor.ui
 
+import kotlin.math.abs
+import kotlinx.coroutines.flow.map
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.activity.compose.BackHandler
 import android.content.ContextWrapper
@@ -41,7 +47,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -199,12 +204,12 @@ fun SektorScreen(
     onCancelOperation: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 
-    val flashState by FlashStateHolder.state.collectAsStateWithLifecycle()
+    val isBusy by remember {
+        FlashStateHolder.state.map { it.isActive }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = FlashStateHolder.state.value.isActive)
     val probeStates by FlashStateHolder.probeStates.collectAsStateWithLifecycle()
-    val logs by FlashStateHolder.logs.collectAsStateWithLifecycle()
     val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
     var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
     var showThemeMenu by remember { mutableStateOf(false) }
@@ -217,8 +222,11 @@ fun SektorScreen(
     var logExpanded by remember { mutableStateOf(false) }
     val glass = LocalSektorGlass.current
 
-    LaunchedEffect(flashState.status) {
-        if (flashState.status == FlashStatus.ERROR) logExpanded = true
+    LaunchedEffect(Unit) {
+        FlashStateHolder.state
+            .map { it.status == FlashStatus.ERROR }
+            .distinctUntilChanged()
+            .collect { isError -> if (isError) logExpanded = true }
     }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
@@ -353,8 +361,8 @@ fun SektorScreen(
 
     val selectedDrive = drives.firstOrNull { it.deviceId == selectedDeviceId }
     val selectedProbe = selectedDrive?.let { probeStates[it.deviceId] }
-    val isProbingAny = !flashState.isActive && drives.any { probeStates[it.deviceId] is UsbProbeState.Probing }
-    val isEjectingAny = !flashState.isActive && drives.any { probeStates[it.deviceId] is UsbProbeState.Ejecting }
+    val isProbingAny = !isBusy && drives.any { probeStates[it.deviceId] is UsbProbeState.Probing }
+    val isEjectingAny = !isBusy && drives.any { probeStates[it.deviceId] is UsbProbeState.Ejecting }
 
     val isoTooLarge = selectedIso != null &&
         selectedProbe is UsbProbeState.Ready &&
@@ -366,19 +374,19 @@ fun SektorScreen(
         selectedProbe !is UsbProbeState.Ejecting &&
         selectedProbe !is UsbProbeState.Ejected
 
-    val canFlash = !flashState.isActive && driveReadyForAction && !fsState.isLoading && selectedIso != null && !isoTooLarge
+    val canFlash = !isBusy && driveReadyForAction && !fsState.isLoading && selectedIso != null && !isoTooLarge
 
     LaunchedEffect(selectedTab, selectedDeviceId, selectedProbe, fsRefreshVersion) {
         val d = selectedDrive
-        if (selectedTab == 3 && d != null && selectedProbe is UsbProbeState.Ready && !flashState.isActive && NativeBridge.isLoaded) {
+        if (selectedTab == 3 && d != null && selectedProbe is UsbProbeState.Ready && !isBusy && NativeBridge.isLoaded) {
             onFsScanAndRefresh(d)
         }
     }
-    val canFormat = !flashState.isActive && driveReadyForAction && !fsState.isLoading
+    val canFormat = !isBusy && driveReadyForAction && !fsState.isLoading
 
     SektorBackdrop {
     BackHandler(enabled = true) {
-        if (flashState.isActive) return@BackHandler
+        if (isBusy) return@BackHandler
         when {
             showExitDialog -> showExitDialog = false
             showThemeMenu -> showThemeMenu = false
@@ -454,7 +462,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.10 · USB OTG",
+                                "v0.9.11 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -549,7 +557,7 @@ fun SektorScreen(
                 drives = drives,
                 selectedDeviceId = selectedDeviceId,
                 probeStates = probeStates,
-                isBusy = flashState.isActive,
+                isBusy = isBusy,
                 onSelectDevice = onSelectDevice,
                 onRefresh = onRefreshDrives,
                 onRequestPermission = onRequestPermissionForProbe,
@@ -564,18 +572,54 @@ fun SektorScreen(
                     titles = tabTitles,
                     selectedIndex = currentTab,
                     indicatorPositionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
-                    enabled = !flashState.isActive,
+                    enabled = !isBusy,
                     onSelect = switchTab
                 )
 
+                val pageHeights = remember { mutableStateMapOf<Int, Int>() }
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
-                    userScrollEnabled = !flashState.isActive,
+                    userScrollEnabled = !isBusy,
                     verticalAlignment = Alignment.Top,
                     pageSpacing = 12.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val current = pagerState.currentPage
+                            val offset = pagerState.currentPageOffsetFraction
+                            val hCurrent = pageHeights[current] ?: 0
+                            val desiredHeight = if (hCurrent <= 0) {
+                                placeable.height
+                            } else {
+                                val neighbor = when {
+                                    offset > 0f -> (current + 1).coerceAtMost(3)
+                                    offset < 0f -> (current - 1).coerceAtLeast(0)
+                                    else -> current
+                                }
+                                val hNeighbor = pageHeights[neighbor]?.takeIf { it > 0 } ?: hCurrent
+                                val frac = abs(offset).coerceIn(0f, 1f)
+                                val maxH = minOf(placeable.height, constraints.maxHeight)
+                                (hCurrent + (hNeighbor - hCurrent) * frac).toInt()
+                                    .coerceIn(constraints.minHeight, maxH)
+                            }
+                            layout(placeable.width, desiredHeight) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        }
                 ) { tab ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { size ->
+                            if (size.height > 0 && pageHeights[tab] != size.height) {
+                                pageHeights[tab] = size.height
+                            }
+                        }
+                ) {
+
                 when (tab) {
                     0 -> {
 IsoDdTab(
@@ -588,7 +632,7 @@ IsoDdTab(
                         persistence = persistenceRequest,
                         windowsRequest = windowsRequest,
                         uefiNtfsAvailable = uefiNtfsAvailable,
-                        isBusy = flashState.isActive,
+                        isBusy = isBusy,
                         canFlash = canFlash,
                         checksumProgress = checksumProgress,
                         checksumResult = checksumResult,
@@ -638,7 +682,7 @@ VentoyTab(
                         packageMeta = ventoyPackageMeta,
                         diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
                         request = ventoyRequest,
-                        isBusy = flashState.isActive,
+                        isBusy = isBusy,
                         canRun = canFormat,
                         onRequestChange = { ventoyRequest = it },
                         onAction = { op ->
@@ -692,7 +736,7 @@ VentoyTab(
                     2 -> {
 FormatTab(
                         request = formatRequest,
-                        isBusy = flashState.isActive,
+                        isBusy = isBusy,
                         canRun = canFormat,
                         onRequestChange = { formatRequest = it },
                         onStartFormat = { selectedDrive?.let { onRequestAction(it, PendingActionType.FORMAT) } },
@@ -702,7 +746,7 @@ FormatTab(
                     else -> {
 FileManagerTab(
                         hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
-                        isServiceBusy = flashState.isActive,
+                        isServiceBusy = isBusy,
                         highSpeed = highSpeed,
                         onHighSpeedChange = { highSpeed = it },
                         state = fsState,
@@ -750,12 +794,17 @@ FileManagerTab(
                         )
                     }
                 }
+                            }
             }
             } else {
-                val currentTask = activeGridTask
+                AnimatedContent(
+                    targetState = activeGridTask,
+                    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
+                    label = "gridTask"
+                ) { currentTask ->
                 if (currentTask == null) {
                     SektorGridLauncher(
-                        enabled = !flashState.isActive,
+                        enabled = !isBusy,
                         onSelectTask = { task ->
                             if (task.openDownloadDirectly) {
                                 val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
@@ -794,9 +843,10 @@ FileManagerTab(
                         }
                     )
                 } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SektorFocusedTaskHeader(
                         task = currentTask,
-                        canBack = !flashState.isActive,
+                        canBack = !isBusy,
                         onBack = { activeGridTask = null }
                     )
                     when (currentTask.tabIndex) {
@@ -811,7 +861,7 @@ IsoDdTab(
                         persistence = persistenceRequest,
                         windowsRequest = windowsRequest,
                         uefiNtfsAvailable = uefiNtfsAvailable,
-                        isBusy = flashState.isActive,
+                        isBusy = isBusy,
                         canFlash = canFlash,
                         checksumProgress = checksumProgress,
                         checksumResult = checksumResult,
@@ -861,7 +911,7 @@ VentoyTab(
                         packageMeta = ventoyPackageMeta,
                         diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
                         request = ventoyRequest,
-                        isBusy = flashState.isActive,
+                        isBusy = isBusy,
                         canRun = canFormat,
                         onRequestChange = { ventoyRequest = it },
                         onAction = { op ->
@@ -915,7 +965,7 @@ VentoyTab(
                         2 -> {
 FormatTab(
                         request = formatRequest,
-                        isBusy = flashState.isActive,
+                        isBusy = isBusy,
                         canRun = canFormat,
                         onRequestChange = { formatRequest = it },
                         onStartFormat = { selectedDrive?.let { onRequestAction(it, PendingActionType.FORMAT) } },
@@ -925,7 +975,7 @@ FormatTab(
                         else -> {
 FileManagerTab(
                         hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
-                        isServiceBusy = flashState.isActive,
+                        isServiceBusy = isBusy,
                         highSpeed = highSpeed,
                         onHighSpeedChange = { highSpeed = it },
                         state = fsState,
@@ -973,136 +1023,18 @@ FileManagerTab(
                         )
                         }
                     }
+                                    }
+                }
                 }
             }
 
 
 
             // Progress Card
-            ProgressCard(flashState = flashState, onCancel = onCancelOperation)
+            LiveProgressCard(onCancel = onCancelOperation)
 
             // Collapsible Live Log Viewer
-            GlassCard(modifier = Modifier.fillMaxWidth(), subtle = !logExpanded) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { logExpanded = !logExpanded },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                "Live Log",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            StatusPill(
-                                text = "${logs.size}",
-                                textColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                            )
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
-                                onClick = { clipboard.setText(AnnotatedString(logs.joinToString("\n"))) },
-                                enabled = logs.isNotEmpty(),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(32.dp)
-                            ) {
-                                Text("Copy", fontSize = 12.sp)
-                            }
-                            IconButton(
-                                onClick = { FlashStateHolder.clearLogs() },
-                                enabled = logs.isNotEmpty(),
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Clear log", modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(
-                                onClick = { logExpanded = !logExpanded },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                    contentDescription = if (logExpanded) "Sembunyikan log" else "Tampilkan log",
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    if (!logExpanded && logs.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        val lastLine = logs.last()
-                        Text(
-                            text = lastLine,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            color = logLineColor(lastLine, glass),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.clickable { logExpanded = true }
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = logExpanded,
-                        enter = SektorMotion.expandSpec,
-                        exit = SektorMotion.shrinkSpec
-                    ) {
-                        Column {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val listState = rememberLazyListState()
-                            LaunchedEffect(logs.size, logExpanded) {
-                                if (logExpanded && logs.isNotEmpty()) {
-                                    listState.animateScrollToItem(logs.lastIndex)
-                                }
-                            }
-                            SelectionContainer {
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(190.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(glass.logBg)
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    if (logs.isEmpty()) {
-                                        item {
-                                            Text(
-                                                "Belum ada log.",
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    } else {
-                                        items(logs) { line ->
-                                            val isHeader = line.contains("===")
-                                            Text(
-                                                text = line,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 10.5.sp,
-                                                lineHeight = 14.sp,
-                                                fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = logLineColor(line, glass)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            LiveLogCard(expanded = logExpanded, onExpandedChange = { logExpanded = it })
 
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -1110,7 +1042,7 @@ FileManagerTab(
     }
 
     LaunchedEffect(configHubInitialTab, fsRefreshVersion) {
-        if (configHubInitialTab != null && !flashState.isActive) {
+        if (configHubInitialTab != null && !isBusy) {
             val d = selectedDrive
             val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
             if (d != null && info != null && NativeBridge.isLoaded) {
@@ -1127,7 +1059,7 @@ FileManagerTab(
             initialTab = initTab,
             canSaveToUsb = canUsb,
             state = ventoyConfigHubState,
-            isBusy = flashState.isActive,
+            isBusy = isBusy,
             onRefresh = {
                 if (d != null && info != null) onScanVentoyConfigHub(d, info)
             },
@@ -1159,7 +1091,7 @@ FileManagerTab(
     }
 
     LaunchedEffect(showPersistenceWizard, fsRefreshVersion) {
-        if (showPersistenceWizard && !flashState.isActive) {
+        if (showPersistenceWizard && !isBusy) {
             val d = selectedDrive
             val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
             if (d != null && info != null) {
@@ -1174,7 +1106,7 @@ FileManagerTab(
         if (d != null && info != null) {
             VentoyPersistenceDialog(
                 state = ventoyPersistState,
-                isBusy = flashState.isActive,
+                isBusy = isBusy,
                 onRefresh = { onScanVentoyPersistence(d, info) },
                 onCreate = { req ->
                     showPersistenceWizard = false
@@ -1198,7 +1130,7 @@ FileManagerTab(
 
     downloadTarget?.let { (part, dirPath) ->
         val drive = selectedDrive
-        if (drive != null && !flashState.isActive) {
+        if (drive != null && !isBusy) {
             DownloadToUsbDialog(
                 partition = part,
                 destDirPath = dirPath,
@@ -1679,6 +1611,149 @@ private fun logLineColor(line: String, glass: SektorGlassPalette): Color {
         line.contains("SUKSES") || line.contains("Selesai") || line.contains("berhasil") -> glass.logSuccess
         line.contains("===") -> glass.logHeader
         else -> glass.logText
+    }
+}
+
+@Composable
+private fun LiveProgressCard(onCancel: () -> Unit) {
+    val flashState by FlashStateHolder.state.collectAsStateWithLifecycle()
+    ProgressCard(flashState = flashState, onCancel = onCancel)
+}
+
+@Composable
+private fun LiveLogCard(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit
+) {
+    val logs by FlashStateHolder.logs.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val glass = LocalSektorGlass.current
+
+    GlassCard(modifier = Modifier.fillMaxWidth(), subtle = !expanded) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onExpandedChange(!expanded) },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        "Live Log",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    StatusPill(
+                        text = "${logs.size}",
+                        textColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(logs.joinToString("\n"))) },
+                        enabled = logs.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp)
+                    ) {
+                        Text("Copy", fontSize = 12.sp)
+                    }
+                    IconButton(
+                        onClick = { FlashStateHolder.clearLogs() },
+                        enabled = logs.isNotEmpty(),
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = "Clear log", modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { onExpandedChange(!expanded) },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = if (expanded) "Sembunyikan log" else "Tampilkan log",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!expanded && logs.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val lastLine = logs.last()
+                Text(
+                    text = lastLine,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    color = logLineColor(lastLine, glass),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { onExpandedChange(true) }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = SektorMotion.expandSpec,
+                exit = SektorMotion.shrinkSpec
+            ) {
+                val visibleLogs = remember(logs) {
+                    if (logs.size > 200) logs.takeLast(200) else logs
+                }
+                val listState = rememberLazyListState()
+                LaunchedEffect(visibleLogs.size, expanded) {
+                    if (!expanded || visibleLogs.isEmpty()) return@LaunchedEffect
+                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                    val total = listState.layoutInfo.totalItemsCount
+                    if (total == 0 || lastVisible >= total - 3) {
+                        listState.scrollToItem(visibleLogs.lastIndex)
+                    }
+                }
+                Column {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(glass.logBg)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (visibleLogs.isEmpty()) {
+                            item {
+                                Text(
+                                    "Belum ada log.",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            items(count = visibleLogs.size, key = { it }) { idx ->
+                                val line = visibleLogs[idx]
+                                val isHeader = line.contains("===")
+                                Text(
+                                    text = line,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    fontWeight = if (isHeader) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = logLineColor(line, glass)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

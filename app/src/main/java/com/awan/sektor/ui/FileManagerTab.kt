@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -73,6 +74,7 @@ enum class FsClipboardMode {
     COPY
 }
 
+@Immutable
 data class FsClipboard(
     val mode: FsClipboardMode,
     val partStartLba: Long,
@@ -80,6 +82,7 @@ data class FsClipboard(
     val entries: List<UsbFsEntry>
 )
 
+@Immutable
 data class FileManagerUiState(
     val isLoading: Boolean = false,
     val partitions: List<UsbPartitionInfo> = emptyList(),
