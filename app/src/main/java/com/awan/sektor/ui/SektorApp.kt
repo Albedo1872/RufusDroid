@@ -509,12 +509,7 @@ fun SektorScreen(
                     pageSpacing = 12.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) { tab ->
-                when (tab) {
-                    0 -> renderIsoDdTab()
-                    1 -> renderVentoyTab()
-                    2 -> renderFormatTab()
-                    else -> renderFileManagerTab()
-                }
+                SektorTabContent(tab)
             }
             } else {
                 val currentTask = activeGridTask
@@ -564,191 +559,189 @@ fun SektorScreen(
                         canBack = !flashState.isActive,
                         onBack = { activeGridTask = null }
                     )
-                    when (currentTask.tabIndex) {
-                        0 -> renderIsoDdTab()
-                        1 -> renderVentoyTab()
-                        2 -> renderFormatTab()
-                        else -> renderFileManagerTab()
-                    }
+                    SektorTabContent(currentTask.tabIndex)
                 }
             }
 
 
-            val renderIsoDdTab: @Composable () -> Unit = @Composable {
-                IsoDdTab(
-                bootSelection = bootSelection,
-                selectedIso = selectedIso,
-                isoTooLarge = isoTooLarge,
-                selectedProbe = selectedProbe,
-                verifyMode = verifyMode,
-                highSpeed = highSpeed,
-                persistence = persistenceRequest,
-                windowsRequest = windowsRequest,
-                uefiNtfsAvailable = uefiNtfsAvailable,
-                isBusy = flashState.isActive,
-                canFlash = canFlash,
-                checksumProgress = checksumProgress,
-                checksumResult = checksumResult,
-                onBootSelectionChange = { bootSelection = it },
-                onPickIso = { isoPickerLauncher.launch(arrayOf("*/*")) },
-                onComputeChecksum = {
-                    val iso = selectedIso ?: return@IsoDdTab
-                    checksumJob?.cancel()
-                    checksumResult = null
-                    checksumProgress = 0f
-                    checksumJob = scope.launch {
-                        try {
-                            val res = withContext(Dispatchers.IO) {
-                                SafImageSource.open(context.contentResolver, iso.uri).use { src ->
-                                    ChecksumCalculator.compute(src) { p ->
-                                        checksumProgress = p
+            @Composable
+            fun SektorTabContent(tabIndex: Int) {
+                when (tabIndex) {
+                    0 -> {
+                        IsoDdTab(
+                        bootSelection = bootSelection,
+                        selectedIso = selectedIso,
+                        isoTooLarge = isoTooLarge,
+                        selectedProbe = selectedProbe,
+                        verifyMode = verifyMode,
+                        highSpeed = highSpeed,
+                        persistence = persistenceRequest,
+                        windowsRequest = windowsRequest,
+                        uefiNtfsAvailable = uefiNtfsAvailable,
+                        isBusy = flashState.isActive,
+                        canFlash = canFlash,
+                        checksumProgress = checksumProgress,
+                        checksumResult = checksumResult,
+                        onBootSelectionChange = { bootSelection = it },
+                        onPickIso = { isoPickerLauncher.launch(arrayOf("*/*")) },
+                        onComputeChecksum = {
+                            val iso = selectedIso ?: return@IsoDdTab
+                            checksumJob?.cancel()
+                            checksumResult = null
+                            checksumProgress = 0f
+                            checksumJob = scope.launch {
+                                try {
+                                    val res = withContext(Dispatchers.IO) {
+                                        SafImageSource.open(context.contentResolver, iso.uri).use { src ->
+                                            ChecksumCalculator.compute(src) { p ->
+                                                checksumProgress = p
+                                            }
+                                        }
                                     }
+                                    checksumResult = res
+                                    checksumProgress = null
+                                    FlashStateHolder.log("HASH MD5: ${res.md5}")
+                                    FlashStateHolder.log("HASH SHA-256: ${res.sha256}")
+                                } catch (_: CancellationException) {
+                                    checksumProgress = null
+                                } catch (e: Exception) {
+                                    checksumProgress = null
+                                    FlashStateHolder.log("ERROR hitung checksum: ${e.message}")
                                 }
                             }
-                            checksumResult = res
+                        },
+                        onCancelChecksum = {
+                            checksumJob?.cancel()
                             checksumProgress = null
-                            FlashStateHolder.log("HASH MD5: ${res.md5}")
-                            FlashStateHolder.log("HASH SHA-256: ${res.sha256}")
-                        } catch (_: CancellationException) {
-                            checksumProgress = null
-                        } catch (e: Exception) {
-                            checksumProgress = null
-                            FlashStateHolder.log("ERROR hitung checksum: ${e.message}")
-                        }
-                    }
-                },
-                onCancelChecksum = {
-                    checksumJob?.cancel()
-                    checksumProgress = null
-                },
-                onVerifyModeChange = { verifyMode = it },
-                onHighSpeedChange = { highSpeed = it },
-                onPersistenceChange = { persistenceRequest = it },
-                onWindowsRequestChange = { windowsRequest = it },
-                onStartFlash = { selectedDrive?.let { onRequestAction(it, PendingActionType.FLASH) } },
-                onStartWindowsIso = { selectedDrive?.let { onRequestAction(it, PendingActionType.WINDOWS_ISO) } },
-                onCancelOperation = onCancelOperation
-                )
-            }
-
-            val renderVentoyTab: @Composable () -> Unit = @Composable {
-                VentoyTab(
-                packageMeta = ventoyPackageMeta,
-                diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
-                request = ventoyRequest,
-                isBusy = flashState.isActive,
-                canRun = canFormat,
-                onRequestChange = { ventoyRequest = it },
-                onAction = { op ->
-                    ventoyRequest = ventoyRequest.copy(operation = op)
-                    val actionType = when (op) {
-                        VentoyOperation.INSTALL -> PendingActionType.VENTOY_INSTALL
-                        VentoyOperation.UPDATE -> PendingActionType.VENTOY_UPDATE
-                        VentoyOperation.CLEAN -> PendingActionType.VENTOY_CLEAN
-                    }
-                    selectedDrive?.let { onRequestAction(it, actionType) }
-                },
-                onOpenConfigHub = { tab -> configHubInitialTab = tab },
-                onOpenVentoyFolder = { path ->
-                    val d = selectedDrive
-                    val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
-                    if (d != null && info != null) {
-                        onOpenVentoyFolder(d, info, path)
-                        switchTab(3)
-                    }
-                },
-                onDownloadToVentoy = {
-                    val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
-                    if (info != null) {
-                        val fsLabel = info.part1Fs ?: "exFAT"
-                        val fsType = when {
-                            fsLabel.equals("NTFS", true) -> UsbFsType.NTFS
-                            fsLabel.equals("ext4", true) -> UsbFsType.EXT4
-                            else -> UsbFsType.FAT_EXFAT
-                        }
-                        val p1 = UsbPartitionInfo(
-                            index = 1,
-                            startLba = info.part1StartLba,
-                            sectorCount = info.part1SectorCount,
-                            fsType = fsType,
-                            fsLabel = fsLabel,
-                            volumeLabel = "Ventoy",
-                            scheme = info.scheme.name
+                        },
+                        onVerifyModeChange = { verifyMode = it },
+                        onHighSpeedChange = { highSpeed = it },
+                        onPersistenceChange = { persistenceRequest = it },
+                        onWindowsRequestChange = { windowsRequest = it },
+                        onStartFlash = { selectedDrive?.let { onRequestAction(it, PendingActionType.FLASH) } },
+                        onStartWindowsIso = { selectedDrive?.let { onRequestAction(it, PendingActionType.WINDOWS_ISO) } },
+                        onCancelOperation = onCancelOperation
                         )
-                        downloadTarget = Pair(p1, "/")
                     }
-                },
-                onOpenPersistenceWizard = {
-                    val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
-                    if (selectedDrive != null && info != null) {
-                        showPersistenceWizard = true
+                    1 -> {
+                        VentoyTab(
+                        packageMeta = ventoyPackageMeta,
+                        diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
+                        request = ventoyRequest,
+                        isBusy = flashState.isActive,
+                        canRun = canFormat,
+                        onRequestChange = { ventoyRequest = it },
+                        onAction = { op ->
+                            ventoyRequest = ventoyRequest.copy(operation = op)
+                            val actionType = when (op) {
+                                VentoyOperation.INSTALL -> PendingActionType.VENTOY_INSTALL
+                                VentoyOperation.UPDATE -> PendingActionType.VENTOY_UPDATE
+                                VentoyOperation.CLEAN -> PendingActionType.VENTOY_CLEAN
+                            }
+                            selectedDrive?.let { onRequestAction(it, actionType) }
+                        },
+                        onOpenConfigHub = { tab -> configHubInitialTab = tab },
+                        onOpenVentoyFolder = { path ->
+                            val d = selectedDrive
+                            val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                            if (d != null && info != null) {
+                                onOpenVentoyFolder(d, info, path)
+                                switchTab(3)
+                            }
+                        },
+                        onDownloadToVentoy = {
+                            val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                            if (info != null) {
+                                val fsLabel = info.part1Fs ?: "exFAT"
+                                val fsType = when {
+                                    fsLabel.equals("NTFS", true) -> UsbFsType.NTFS
+                                    fsLabel.equals("ext4", true) -> UsbFsType.EXT4
+                                    else -> UsbFsType.FAT_EXFAT
+                                }
+                                val p1 = UsbPartitionInfo(
+                                    index = 1,
+                                    startLba = info.part1StartLba,
+                                    sectorCount = info.part1SectorCount,
+                                    fsType = fsType,
+                                    fsLabel = fsLabel,
+                                    volumeLabel = "Ventoy",
+                                    scheme = info.scheme.name
+                                )
+                                downloadTarget = Pair(p1, "/")
+                            }
+                        },
+                        onOpenPersistenceWizard = {
+                            val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+                            if (selectedDrive != null && info != null) {
+                                showPersistenceWizard = true
+                            }
+                        },
+                        onCancelOperation = onCancelOperation
+                        )
                     }
-                },
-                onCancelOperation = onCancelOperation
-                )
+                    2 -> {
+                        FormatTab(
+                        request = formatRequest,
+                        isBusy = flashState.isActive,
+                        canRun = canFormat,
+                        onRequestChange = { formatRequest = it },
+                        onStartFormat = { selectedDrive?.let { onRequestAction(it, PendingActionType.FORMAT) } },
+                        onCancelOperation = onCancelOperation
+                        )
+                    }
+                    else -> {
+                        FileManagerTab(
+                        hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
+                        isServiceBusy = flashState.isActive,
+                        highSpeed = highSpeed,
+                        onHighSpeedChange = { highSpeed = it },
+                        state = fsState,
+                        onScanAndRefresh = { selectedDrive?.let { onFsScanAndRefresh(it) } },
+                        onSelectPartition = { part -> selectedDrive?.let { onFsSelectPartition(it, part) } },
+                        onNavigate = { path ->
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsNavigate(d, p, path)
+                        },
+                        onNavigateUp = {
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsNavigate(d, p, UsbFileManager.parentPath(fsState.currentPath))
+                        },
+                        onCreateFolder = { name ->
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsCreateFolder(d, p, fsState.currentPath, name)
+                        },
+                        onRenameEntry = { entry, newName ->
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsRenameEntry(d, p, fsState.currentPath, entry, newName)
+                        },
+                        onDeleteEntries = { entries ->
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsDeleteEntries(d, p, fsState.currentPath, entries)
+                        },
+                        onImportFiles = { fsImportLauncher.launch(arrayOf("*/*")) },
+                        onOpenDownloadDialog = {
+                            fsState.selectedPartition?.takeIf { it.isSupported }?.let { part ->
+                                downloadTarget = Pair(part, fsState.currentPath)
+                            }
+                        },
+                        onOpenEntry = { entry ->
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsOpenEntry(d, p, fsState.currentPath, entry)
+                        },
+                        onExportEntry = { entry ->
+                            pendingExportEntry = entry
+                            fsExportLauncher.launch(entry.name)
+                        },
+                        onSetClipboard = onFsSetClipboard,
+                        onPasteClipboard = { clip ->
+                            val d = selectedDrive; val p = fsState.selectedPartition
+                            if (d != null && p != null) onFsPasteClipboard(d, p, clip, fsState.currentPath, highSpeed)
+                        }
+                        )
+                    }
+                }
             }
 
-            val renderFormatTab: @Composable () -> Unit = @Composable {
-                FormatTab(
-                request = formatRequest,
-                isBusy = flashState.isActive,
-                canRun = canFormat,
-                onRequestChange = { formatRequest = it },
-                onStartFormat = { selectedDrive?.let { onRequestAction(it, PendingActionType.FORMAT) } },
-                onCancelOperation = onCancelOperation
-                )
-            }
-
-            val renderFileManagerTab: @Composable () -> Unit = @Composable {
-                FileManagerTab(
-                hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
-                isServiceBusy = flashState.isActive,
-                highSpeed = highSpeed,
-                onHighSpeedChange = { highSpeed = it },
-                state = fsState,
-                onScanAndRefresh = { selectedDrive?.let { onFsScanAndRefresh(it) } },
-                onSelectPartition = { part -> selectedDrive?.let { onFsSelectPartition(it, part) } },
-                onNavigate = { path ->
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsNavigate(d, p, path)
-                },
-                onNavigateUp = {
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsNavigate(d, p, UsbFileManager.parentPath(fsState.currentPath))
-                },
-                onCreateFolder = { name ->
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsCreateFolder(d, p, fsState.currentPath, name)
-                },
-                onRenameEntry = { entry, newName ->
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsRenameEntry(d, p, fsState.currentPath, entry, newName)
-                },
-                onDeleteEntries = { entries ->
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsDeleteEntries(d, p, fsState.currentPath, entries)
-                },
-                onImportFiles = { fsImportLauncher.launch(arrayOf("*/*")) },
-                onOpenDownloadDialog = {
-                    fsState.selectedPartition?.takeIf { it.isSupported }?.let { part ->
-                        downloadTarget = Pair(part, fsState.currentPath)
-                    }
-                },
-                onOpenEntry = { entry ->
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsOpenEntry(d, p, fsState.currentPath, entry)
-                },
-                onExportEntry = { entry ->
-                    pendingExportEntry = entry
-                    fsExportLauncher.launch(entry.name)
-                },
-                onSetClipboard = onFsSetClipboard,
-                onPasteClipboard = { clip ->
-                    val d = selectedDrive; val p = fsState.selectedPartition
-                    if (d != null && p != null) onFsPasteClipboard(d, p, clip, fsState.currentPath, highSpeed)
-                }
-                )
-                }
             // Progress Card
             ProgressCard(flashState = flashState, onCancel = onCancelOperation)
 
