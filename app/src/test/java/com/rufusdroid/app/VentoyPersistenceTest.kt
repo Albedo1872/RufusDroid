@@ -233,7 +233,7 @@ class VentoyPersistenceTest {
         FileMockBlockDevice(usbFile, blockCount = usbBlocks).use { dev ->
             DiskFormatter.execute(
                 dev,
-                FormatRequest(PartitionScheme.MBR, TargetFilesystem.EXFAT, volumeLabel = "Ventoy")
+                FormatRequest(scheme = PartitionScheme.MBR, filesystem = TargetFilesystem.EXFAT, volumeLabel = "Ventoy")
             )
             val part = PartitionScanner.scan(dev).single()
 
