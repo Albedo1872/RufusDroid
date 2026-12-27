@@ -308,7 +308,7 @@ object SektorMotion {
             fadeIn(tween(190, easing = FastOutSlowInEasing))
         val exit = slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -dir * it / 14 } +
             fadeOut(tween(130, easing = FastOutSlowInEasing))
-        return enter.togetherWith(exit).using(SizeTransform(clip = false))
+        return enter.togetherWith(exit)
     }
 }
 
