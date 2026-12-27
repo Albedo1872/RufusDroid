@@ -296,10 +296,10 @@ object SektorMotion {
         stiffness = 480f
     )
     val expandSpec: EnterTransition =
-        expandVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) +
-            fadeIn(animationSpec = tween(125, easing = FastOutSlowInEasing))
+        expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
     val shrinkSpec: ExitTransition =
-        shrinkVertically(animationSpec = tween(125, easing = FastOutSlowInEasing)) +
+        shrinkVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
             fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
 
     fun subTabTransition(forward: Boolean): ContentTransform {
@@ -458,7 +458,12 @@ fun GlassCard(
         Brush.verticalGradient(listOf(glass.cardBorderTop, glass.cardBorderBottom))
     }
     Surface(
-        modifier = modifier,
+        modifier = modifier.animateContentSize(
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        ),
         shape = shape,
         color = Color.Transparent,
         border = BorderStroke(1.dp, borderBrush)
