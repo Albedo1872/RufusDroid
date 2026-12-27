@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -61,8 +62,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.awan.sektor.engine.Formatters
 import com.awan.sektor.engine.UsbFileManager
 import com.awan.sektor.engine.VentoyConfigHubJson
@@ -185,10 +184,10 @@ fun VentoyConfigHubDialog(
             .getOrElse { VentoyConfigHubJson.applyConfig(null, hubConfig) }
     }
 
-    Dialog(
-        onDismissRequest = { if (!isBusy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    SektorAnimatedDialog(
+        onDismissRequest = onDismiss,
+        canDismiss = !isBusy
+    ) { dismiss ->
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
@@ -231,7 +230,7 @@ fun VentoyConfigHubDialog(
                             Icon(Icons.Default.Refresh, contentDescription = "Muat ulang", modifier = Modifier.size(19.dp))
                         }
                     }
-                    IconButton(onClick = onDismiss, enabled = !isBusy, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = dismiss, enabled = !isBusy, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(19.dp))
                     }
                 }
@@ -249,31 +248,33 @@ fun VentoyConfigHubDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // 4 top tabs
-                val tabLabels = listOf("Kontrol", "Tema", "Menu", "JSON")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    tabLabels.forEachIndexed { idx, label ->
-                        HubTabPill(
-                            label = label,
-                            selected = activeTab == idx,
-                            modifier = Modifier.weight(1f)
-                        ) { activeTab = idx }
-                    }
-                }
+                GlassSegmentedTabs(
+                    titles = listOf("Kontrol", "Tema", "Menu", "JSON"),
+                    selectedIndex = activeTab,
+                    enabled = true,
+                    onSelect = { activeTab = it },
+                    height = 40.dp
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider()
 
-                Column(
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = { SektorMotion.subTabTransition(targetState > initialState) },
                     modifier = Modifier
                         .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    label = "configHubTab"
+                ) { tab ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    when (activeTab) {
+                    when (tab) {
                         0 -> ControlTabContent(
                             config = hubConfig,
                             isoPaths = scan?.isoPaths.orEmpty(),
@@ -331,6 +332,7 @@ fun VentoyConfigHubDialog(
                             }
                         )
                     }
+                }
                 }
 
                 HorizontalDivider()

@@ -1,12 +1,28 @@
 package com.awan.sektor.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,7 +39,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,12 +52,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -51,6 +71,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +82,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.sin
 
 enum class ThemeMode(val label: String) {
@@ -254,6 +281,115 @@ fun SektorTheme(
  * Ambient layered gradient backdrop so translucent glass cards show depth cleanly
  * on all Android versions (API 26+) without expensive per-frame blur overhead.
  */
+object SektorMotion {
+    val tabSpring = spring<Float>(
+        dampingRatio = 0.86f,
+        stiffness = 420f
+    )
+    val pillSpring = spring<Float>(
+        dampingRatio = 0.80f,
+        stiffness = 480f
+    )
+    val expandSpec: EnterTransition =
+        expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+    val shrinkSpec: ExitTransition =
+        shrinkVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+            fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+
+    fun subTabTransition(forward: Boolean): ContentTransform {
+        val dir = if (forward) 1 else -1
+        val enter = slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { dir * it / 14 } +
+            fadeIn(tween(190, easing = FastOutSlowInEasing))
+        val exit = slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -dir * it / 14 } +
+            fadeOut(tween(130, easing = FastOutSlowInEasing))
+        return enter.togetherWith(exit).using(SizeTransform(clip = false))
+    }
+}
+
+/**
+ * Dialog wrapper with smooth scale+fade (modal) or slide-up+fade (full-screen)
+ * enter/exit transitions without abrupt window popping.
+ */
+@Composable
+fun SektorAnimatedDialog(
+    onDismissRequest: () -> Unit,
+    canDismiss: Boolean = true,
+    fullScreen: Boolean = false,
+    dismissOnClickOutside: Boolean = !fullScreen,
+    content: @Composable (dismiss: () -> Unit) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var visible by remember { mutableStateOf(false) }
+    var dismissing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { visible = true }
+
+    val triggerDismiss: () -> Unit = {
+        if (canDismiss && !dismissing) {
+            dismissing = true
+            visible = false
+            scope.launch {
+                delay(160)
+                onDismissRequest()
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = triggerDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+            dismissOnBackPress = canDismiss
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (dismissOnClickOutside) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = triggerDismiss
+                        )
+                    } else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            val enter = if (fullScreen) {
+                slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 12 } +
+                    fadeIn(tween(190, easing = FastOutSlowInEasing))
+            } else {
+                scaleIn(initialScale = 0.94f, animationSpec = tween(210, easing = FastOutSlowInEasing)) +
+                    fadeIn(tween(170, easing = FastOutSlowInEasing))
+            }
+            val exit = if (fullScreen) {
+                slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 14 } +
+                    fadeOut(tween(140, easing = FastOutSlowInEasing))
+            } else {
+                scaleOut(targetScale = 0.95f, animationSpec = tween(150, easing = FastOutSlowInEasing)) +
+                    fadeOut(tween(130, easing = FastOutSlowInEasing))
+            }
+            AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
+                Box(
+                    modifier = if (dismissOnClickOutside) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                    } else Modifier,
+                    contentAlignment = Alignment.Center
+                ) {
+                    content(triggerDismiss)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun SektorBackdrop(
     modifier: Modifier = Modifier,
@@ -261,31 +397,34 @@ fun SektorBackdrop(
 ) {
     val glass = LocalSektorGlass.current
     Box(modifier = modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(glass.backdropTop, glass.backdropMid, glass.backdropBottom)
-                )
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.orbPrimary, Color.Transparent),
-                    center = Offset(size.width * 0.14f, size.height * 0.08f),
-                    radius = size.maxDimension * 0.48f
-                ),
-                center = Offset(size.width * 0.14f, size.height * 0.08f),
-                radius = size.maxDimension * 0.48f
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.orbSecondary, Color.Transparent),
-                    center = Offset(size.width * 0.90f, size.height * 0.34f),
-                    radius = size.maxDimension * 0.42f
-                ),
-                center = Offset(size.width * 0.90f, size.height * 0.34f),
-                radius = size.maxDimension * 0.42f
-            )
-        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val bgBrush = Brush.verticalGradient(
+                        colors = listOf(glass.backdropTop, glass.backdropMid, glass.backdropBottom)
+                    )
+                    val orb1Center = Offset(size.width * 0.14f, size.height * 0.08f)
+                    val orb1Radius = size.maxDimension * 0.48f
+                    val orb1Brush = Brush.radialGradient(
+                        colors = listOf(glass.orbPrimary, Color.Transparent),
+                        center = orb1Center,
+                        radius = orb1Radius
+                    )
+                    val orb2Center = Offset(size.width * 0.90f, size.height * 0.34f)
+                    val orb2Radius = size.maxDimension * 0.42f
+                    val orb2Brush = Brush.radialGradient(
+                        colors = listOf(glass.orbSecondary, Color.Transparent),
+                        center = orb2Center,
+                        radius = orb2Radius
+                    )
+                    onDrawBehind {
+                        drawRect(brush = bgBrush)
+                        drawCircle(brush = orb1Brush, center = orb1Center, radius = orb1Radius)
+                        drawCircle(brush = orb2Brush, center = orb2Center, radius = orb2Radius)
+                    }
+                }
+        )
         content()
     }
 }
@@ -303,14 +442,16 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val glass = LocalSektorGlass.current
-    val fillBrush = when {
-        elevated -> Brush.verticalGradient(listOf(glass.cardElevatedTop, glass.cardElevatedBottom))
-        subtle -> Brush.verticalGradient(listOf(glass.cardSubtleTop, glass.cardSubtleBottom))
-        else -> Brush.verticalGradient(listOf(glass.cardFillTop, glass.cardFillBottom))
+    val fillBrush = remember(glass, elevated, subtle) {
+        when {
+            elevated -> Brush.verticalGradient(listOf(glass.cardElevatedTop, glass.cardElevatedBottom))
+            subtle -> Brush.verticalGradient(listOf(glass.cardSubtleTop, glass.cardSubtleBottom))
+            else -> Brush.verticalGradient(listOf(glass.cardFillTop, glass.cardFillBottom))
+        }
     }
-    val borderBrush = borderBrushOverride ?: Brush.verticalGradient(
-        listOf(glass.cardBorderTop, glass.cardBorderBottom)
-    )
+    val borderBrush = borderBrushOverride ?: remember(glass) {
+        Brush.verticalGradient(listOf(glass.cardBorderTop, glass.cardBorderBottom))
+    }
     Surface(
         modifier = modifier.animateContentSize(
             animationSpec = spring(
@@ -340,16 +481,22 @@ fun GlassSegmentedTabs(
     selectedIndex: Int,
     enabled: Boolean,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    indicatorPosition: Float? = null,
+    height: Dp = 46.dp
 ) {
     val glass = LocalSektorGlass.current
-    val trackShape = RoundedCornerShape(16.dp)
-    val pillShape = RoundedCornerShape(12.dp)
+    val haptic = LocalHapticFeedback.current
+    val trackShape = remember { RoundedCornerShape(16.dp) }
+    val pillShape = remember { RoundedCornerShape(12.dp) }
+    val pillBrush = remember(glass) {
+        Brush.verticalGradient(listOf(glass.tabIndicatorTop, glass.tabIndicatorBottom))
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .height(height)
             .clip(trackShape)
             .background(glass.tabTrackFill)
             .border(1.dp, glass.tabTrackBorder, trackShape)
@@ -357,22 +504,20 @@ fun GlassSegmentedTabs(
     ) {
         val count = maxOf(1, titles.size)
         val itemWidth = maxWidth / count
-        val indicatorOffset by animateDpAsState(
-            targetValue = itemWidth * selectedIndex.coerceIn(0, count - 1),
-            animationSpec = spring(
-                dampingRatio = 0.78f,
-                stiffness = Spring.StiffnessMedium
-            ),
-            label = "tabPillOffset"
+        val animatedPos by animateFloatAsState(
+            targetValue = selectedIndex.coerceIn(0, count - 1).toFloat(),
+            animationSpec = SektorMotion.pillSpring,
+            label = "tabPillPos"
         )
+        val activePos = (indicatorPosition ?: animatedPos).coerceIn(0f, (count - 1).toFloat())
 
         Box(
             modifier = Modifier
-                .offset(x = indicatorOffset)
+                .graphicsLayer { translationX = activePos * size.width }
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(pillShape)
-                .background(Brush.verticalGradient(listOf(glass.tabIndicatorTop, glass.tabIndicatorBottom)))
+                .background(pillBrush)
                 .border(0.9.dp, glass.tabIndicatorBorder, pillShape)
         )
 
@@ -396,7 +541,12 @@ fun GlassSegmentedTabs(
                             enabled = enabled,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
-                        ) { onSelect(index) },
+                        ) {
+                            if (index != selectedIndex) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            onSelect(index)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(

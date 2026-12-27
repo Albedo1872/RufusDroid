@@ -9,6 +9,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,8 +66,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.awan.sektor.engine.DownloadRequest
 import com.awan.sektor.engine.Formatters
 import com.awan.sektor.engine.HttpStreamDownloader
@@ -100,13 +99,11 @@ fun DownloadToUsbDialog(
     var intercepted by remember { mutableStateOf<InterceptedDownload?>(null) }
     var interceptedName by remember { mutableStateOf("") }
 
-    Dialog(
+    SektorAnimatedDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnClickOutside = false
-        )
-    ) {
+        fullScreen = true,
+        dismissOnClickOutside = false
+    ) { dismiss ->
         SektorBackdrop {
             Column(
                 modifier = Modifier
@@ -137,7 +134,7 @@ fun DownloadToUsbDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = dismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Tutup")
                     }
                 }
@@ -150,10 +147,16 @@ fun DownloadToUsbDialog(
                     onSelect = { modeTab = it }
                 )
 
-                if (modeTab == 0) {
+                AnimatedContent(
+                    targetState = modeTab,
+                    transitionSpec = { SektorMotion.subTabTransition(targetState > initialState) },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    label = "downloadModeTab"
+                ) { tab ->
+                if (tab == 0) {
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -307,14 +310,13 @@ fun DownloadToUsbDialog(
                 } else {
                     MiniDownloadBrowser(
                         initialUrl = browserStartUrl,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         onDownloadIntercepted = { dl ->
                             intercepted = dl
                             interceptedName = dl.suggestedName
                         }
                     )
+                }
                 }
             }
         }

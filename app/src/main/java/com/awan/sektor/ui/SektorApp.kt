@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -70,6 +72,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -124,6 +127,7 @@ import com.awan.sektor.usb.UsbProbeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -210,7 +214,18 @@ fun SektorScreen(
         if (flashState.status == FlashStatus.ERROR) logExpanded = true
     }
 
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
     var selectedTab by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }
+            .distinctUntilChanged()
+            .collect { page -> selectedTab = page }
+    }
+    val switchTab: (Int) -> Unit = { target ->
+        val clamped = target.coerceIn(0, 3)
+        selectedTab = clamped
+        scope.launch { pagerState.animateScrollToPage(clamped, animationSpec = SektorMotion.tabSpring) }
+    }
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
     var verifyMode by remember { mutableStateOf(VerifyMode.FIRST_4MB) }
     var highSpeed by remember { mutableStateOf(false) }
@@ -367,7 +382,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.6 · Non-Root USB Utility",
+                                "v0.9.7 · Non-Root USB Utility",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -455,21 +470,22 @@ fun SektorScreen(
 
             // Floating Glass Capsule Tab Selector
             val tabTitles = listOf("ISO / DD", "Ventoy", "Format", "File")
+            val pillPos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
             GlassSegmentedTabs(
                 titles = tabTitles,
-                selectedIndex = selectedTab,
+                selectedIndex = pagerState.currentPage,
+                indicatorPosition = pillPos,
                 enabled = !flashState.isActive,
-                onSelect = { selectedTab = it }
+                onSelect = switchTab
             )
 
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (slideInHorizontally(tween(220)) { dir * it / 8 } + fadeIn(tween(200)))
-                        .togetherWith(slideOutHorizontally(tween(180)) { -dir * it / 8 } + fadeOut(tween(150)))
-                },
-                label = "tabContent"
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !flashState.isActive,
+                verticalAlignment = Alignment.Top,
+                pageSpacing = 12.dp,
+                modifier = Modifier.fillMaxWidth()
             ) { tab ->
             when (tab) {
                 0 -> IsoDdTab(
@@ -548,7 +564,7 @@ fun SektorScreen(
                         val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
                         if (d != null && info != null) {
                             onOpenVentoyFolder(d, info, path)
-                            selectedTab = 3
+                            switchTab(3)
                         }
                     },
                     onDownloadToVentoy = {
@@ -713,7 +729,11 @@ fun SektorScreen(
                         )
                     }
 
-                    AnimatedVisibility(visible = logExpanded) {
+                    AnimatedVisibility(
+                        visible = logExpanded,
+                        enter = SektorMotion.expandSpec,
+                        exit = SektorMotion.shrinkSpec
+                    ) {
                         Column {
                             Spacer(modifier = Modifier.height(8.dp))
                             val listState = rememberLazyListState()

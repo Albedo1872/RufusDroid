@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,8 +53,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.awan.sektor.engine.Formatters
 import com.awan.sektor.engine.UsbFileManager
 import com.awan.sektor.engine.VentoyDatFile
@@ -152,10 +151,10 @@ fun VentoyPersistenceDialog(
 
     val installedCount = scan?.datFiles?.size ?: 0
 
-    Dialog(
-        onDismissRequest = { if (!isBusy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    SektorAnimatedDialog(
+        onDismissRequest = onDismiss,
+        canDismiss = !isBusy
+    ) { dismiss ->
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
@@ -195,7 +194,7 @@ fun VentoyPersistenceDialog(
                     IconButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Refresh, contentDescription = "Muat ulang", modifier = Modifier.size(19.dp))
                     }
-                    IconButton(onClick = onDismiss, enabled = !isBusy, modifier = Modifier.size(34.dp)) {
+                    IconButton(onClick = dismiss, enabled = !isBusy, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(19.dp))
                     }
                 }
@@ -216,46 +215,33 @@ fun VentoyPersistenceDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (activeTab == 0) {
-                        FilledTonalButton(
-                            onClick = { activeTab = 0 },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text("Buat Baru", fontSize = 12.sp, maxLines = 1) }
-                        OutlinedButton(
-                            onClick = { activeTab = 1 },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text("Terpasang ($installedCount)", fontSize = 12.sp, maxLines = 1) }
-                    } else {
-                        OutlinedButton(
-                            onClick = { activeTab = 0 },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text("Buat Baru", fontSize = 12.sp, maxLines = 1) }
-                        FilledTonalButton(
-                            onClick = { activeTab = 1 },
-                            modifier = Modifier.weight(1f).height(34.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) { Text("Terpasang ($installedCount)", fontSize = 12.sp, maxLines = 1) }
-                    }
-                }
+                GlassSegmentedTabs(
+                    titles = listOf("Buat Baru", "Terpasang ($installedCount)"),
+                    selectedIndex = activeTab,
+                    enabled = true,
+                    onSelect = { activeTab = it },
+                    height = 40.dp
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider()
 
-                Column(
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = { SektorMotion.subTabTransition(targetState > initialState) },
                     modifier = Modifier
                         .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    label = "persistTab"
+                ) { tab ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (activeTab == 0) {
+                    if (tab == 0) {
                         // Preset dropdown
                         ExposedDropdownMenuBox(
                             expanded = presetExpanded,
@@ -533,6 +519,7 @@ fun VentoyPersistenceDialog(
                         }
                     }
                 }
+                }
 
                 HorizontalDivider()
                 Spacer(modifier = Modifier.height(8.dp))
@@ -541,7 +528,7 @@ fun VentoyPersistenceDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss, enabled = !isBusy) {
+                    TextButton(onClick = dismiss, enabled = !isBusy) {
                         Text(if (activeTab == 0) "Batal" else "Tutup")
                     }
                     if (activeTab == 0) {

@@ -17,8 +17,8 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.9.6-sektor"
+        versionCode = 17
+        versionName = "0.9.7-ui-polish"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
