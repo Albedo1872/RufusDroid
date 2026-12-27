@@ -1,13 +1,11 @@
 package com.awan.sektor.ui
 
-import androidx.compose.material3.LocalContentColor
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,7 +25,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -43,12 +40,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,21 +73,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.cos
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 enum class ThemeMode(val label: String) {
@@ -135,189 +137,171 @@ data class SektorGlassPalette(
     val divider: Color
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF0A66C2),
+private val M3LightColorScheme = lightColorScheme(
+    primary = Color(0xFF0B57D0),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFD6E9FF),
-    onPrimaryContainer = Color(0xFF002B59),
-    secondary = Color(0xFF007A8C),
+    primaryContainer = Color(0xFFD3E3FD),
+    onPrimaryContainer = Color(0xFF041E49),
+    secondary = Color(0xFF00639B),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFCDEFF4),
-    onSecondaryContainer = Color(0xFF00323B),
-    tertiary = Color(0xFF3F5BD8),
+    secondaryContainer = Color(0xFFC2E7FF),
+    onSecondaryContainer = Color(0xFF001D35),
+    tertiary = Color(0xFF146C2E),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDDE3FF),
-    onTertiaryContainer = Color(0xFF0B1F6B),
-    background = Color(0xFFEFF4FA),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFF6F9FD),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE2EBF5),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0xFFCBD5E1),
-    error = Color(0xFFCC2B3E),
+    tertiaryContainer = Color(0xFFC4EED0),
+    onTertiaryContainer = Color(0xFF072711),
+    background = Color(0xFFF8F9FA),
+    onBackground = Color(0xFF1F1F1F),
+    surface = Color(0xFFF8F9FA),
+    onSurface = Color(0xFF1F1F1F),
+    surfaceVariant = Color(0xFFE1E3E1),
+    onSurfaceVariant = Color(0xFF444746),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF0F4F9),
+    surfaceContainer = Color(0xFFE9EEF6),
+    surfaceContainerHigh = Color(0xFFE1E8F2),
+    surfaceContainerHighest = Color(0xFFD8E2EF),
+    outline = Color(0xFF747775),
+    outlineVariant = Color(0xFFC4C7C5),
+    error = Color(0xFFB3261E),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDADE),
-    onErrorContainer = Color(0xFF5A0010)
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B)
 )
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF58A6FF),
-    onPrimary = Color(0xFF002B59),
-    primaryContainer = Color(0xFF103B6A),
-    onPrimaryContainer = Color(0xFFD6E9FF),
-    secondary = Color(0xFF47C7D8),
-    onSecondary = Color(0xFF00323B),
-    secondaryContainer = Color(0xFF0D444E),
-    onSecondaryContainer = Color(0xFFCDEFF4),
-    tertiary = Color(0xFF8BA2FF),
-    onTertiary = Color(0xFF0D206E),
-    tertiaryContainer = Color(0xFF233583),
-    onTertiaryContainer = Color(0xFFDDE3FF),
-    background = Color(0xFF080E18),
-    onBackground = Color(0xFFE6EDF6),
-    surface = Color(0xFF0D1523),
-    onSurface = Color(0xFFE6EDF6),
-    surfaceVariant = Color(0xFF162235),
-    onSurfaceVariant = Color(0xFFA9B8CE),
-    outline = Color(0xFF526580),
-    outlineVariant = Color(0xFF283850),
-    error = Color(0xFFFF6B7A),
-    onError = Color(0xFF56000D),
-    errorContainer = Color(0xFF6B1420),
-    onErrorContainer = Color(0xFFFFDADE)
+private val M3DarkColorScheme = darkColorScheme(
+    primary = Color(0xFFA8C7FA),
+    onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF0842A0),
+    onPrimaryContainer = Color(0xFFD3E3FD),
+    secondary = Color(0xFF7FCFFF),
+    onSecondary = Color(0xFF003355),
+    secondaryContainer = Color(0xFF004A77),
+    onSecondaryContainer = Color(0xFFC2E7FF),
+    tertiary = Color(0xFF6DD58C),
+    onTertiary = Color(0xFF0A3818),
+    tertiaryContainer = Color(0xFF0F5223),
+    onTertiaryContainer = Color(0xFFC4EED0),
+    background = Color(0xFF131314),
+    onBackground = Color(0xFFE3E3E3),
+    surface = Color(0xFF131314),
+    onSurface = Color(0xFFE3E3E3),
+    surfaceVariant = Color(0xFF444746),
+    onSurfaceVariant = Color(0xFFC4C7C5),
+    surfaceContainerLowest = Color(0xFF0E0E0E),
+    surfaceContainerLow = Color(0xFF1B1B1D),
+    surfaceContainer = Color(0xFF1E1F20),
+    surfaceContainerHigh = Color(0xFF282A2C),
+    surfaceContainerHighest = Color(0xFF333537),
+    outline = Color(0xFF8E918F),
+    outlineVariant = Color(0xFF444746),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC)
 )
 
-private val LightGlassPalette = SektorGlassPalette(
-    backdropTop = Color(0xFFE5EFFA),
-    backdropMid = Color(0xFFF1F6FC),
-    backdropBottom = Color(0xFFE8EEF7),
-    orbPrimary = Color(0x380A66C2),
-    orbSecondary = Color(0x3000A3B8),
-    cardFillTop = Color(0xD8FFFFFF),
-    cardFillBottom = Color(0xB8F5F9FF),
-    cardElevatedTop = Color(0xEEFFFFFF),
-    cardElevatedBottom = Color(0xD6F0F6FE),
-    cardSubtleTop = Color(0xA6EAF2FC),
-    cardSubtleBottom = Color(0x8CE3ECF8),
-    cardBorderTop = Color(0xF0FFFFFF),
-    cardBorderBottom = Color(0x6694A3B8),
-    innerSurface = Color(0x8CFFFFFF),
-    innerSurfaceSelected = Color(0xD9F0F7FF),
-    tabTrackFill = Color(0x88D7E4F3),
-    tabTrackBorder = Color(0x99FFFFFF),
-    tabIndicatorTop = Color(0xF5FFFFFF),
-    tabIndicatorBottom = Color(0xE0F2F7FF),
-    tabIndicatorBorder = Color(0xFFFFFFFF),
-    logBg = Color(0x99E3ECF7),
-    logError = Color(0xFFB41E30),
-    logWarn = Color(0xFF9A5B00),
-    logSuccess = Color(0xFF0D7A43),
-    logHeader = Color(0xFF0A58A8),
-    logText = Color(0xFF1E293B),
-    statusSuccess = Color(0xFF0D8A4B),
-    statusSuccessBg = Color(0x240D8A4B),
-    statusWarning = Color(0xFFB46900),
-    statusWarningBg = Color(0x24B46900),
-    divider = Color(0x4064748B)
-)
-
-private val DarkGlassPalette = SektorGlassPalette(
-    backdropTop = Color(0xFF070D17),
-    backdropMid = Color(0xFF0B1422),
-    backdropBottom = Color(0xFF09101C),
-    orbPrimary = Color(0x421D6FD1),
-    orbSecondary = Color(0x3400A5B5),
-    cardFillTop = Color(0xA8162338),
-    cardFillBottom = Color(0x8A101A2B),
-    cardElevatedTop = Color(0xCC1B2B45),
-    cardElevatedBottom = Color(0xB0132035),
-    cardSubtleTop = Color(0x78131E30),
-    cardSubtleBottom = Color(0x600E1726),
-    cardBorderTop = Color(0x38FFFFFF),
-    cardBorderBottom = Color(0x12FFFFFF),
-    innerSurface = Color(0x5A0D1625),
-    innerSurfaceSelected = Color(0x9E142D4F),
-    tabTrackFill = Color(0x990D1727),
-    tabTrackBorder = Color(0x22FFFFFF),
-    tabIndicatorTop = Color(0xE0213554),
-    tabIndicatorBottom = Color(0xCC192942),
-    tabIndicatorBorder = Color(0x40FFFFFF),
-    logBg = Color(0xB3070D17),
-    logError = Color(0xFFFF7A88),
-    logWarn = Color(0xFFFFC15E),
-    logSuccess = Color(0xFF4ADE80),
-    logHeader = Color(0xFF6CB4FF),
-    logText = Color(0xFFCBD5E1),
-    statusSuccess = Color(0xFF4ADE80),
-    statusSuccessBg = Color(0x264ADE80),
-    statusWarning = Color(0xFFFFC15E),
-    statusWarningBg = Color(0x26FFC15E),
-    divider = Color(0x2E94A3B8)
-)
+private fun materialGlassPalette(colors: ColorScheme, darkTheme: Boolean): SektorGlassPalette {
+    val success = if (darkTheme) Color(0xFF6DD58C) else Color(0xFF146C2E)
+    val successBg = if (darkTheme) Color(0xFF0F5223).copy(alpha = 0.55f) else Color(0xFFC4EED0)
+    val warning = if (darkTheme) Color(0xFFFDD663) else Color(0xFFB06000)
+    val warningBg = if (darkTheme) Color(0xFF4F3400).copy(alpha = 0.65f) else Color(0xFFFEEFC3)
+    return SektorGlassPalette(
+        backdropTop = colors.surface,
+        backdropMid = colors.surface,
+        backdropBottom = colors.surface,
+        orbPrimary = Color.Transparent,
+        orbSecondary = Color.Transparent,
+        cardFillTop = colors.surfaceContainerLow,
+        cardFillBottom = colors.surfaceContainerLow,
+        cardElevatedTop = colors.surfaceContainerHigh,
+        cardElevatedBottom = colors.surfaceContainerHigh,
+        cardSubtleTop = colors.surfaceContainer,
+        cardSubtleBottom = colors.surfaceContainer,
+        cardBorderTop = colors.outlineVariant,
+        cardBorderBottom = colors.outlineVariant,
+        innerSurface = colors.surfaceContainerHighest,
+        innerSurfaceSelected = colors.secondaryContainer,
+        tabTrackFill = colors.surfaceContainerHigh,
+        tabTrackBorder = Color.Transparent,
+        tabIndicatorTop = colors.secondaryContainer,
+        tabIndicatorBottom = colors.secondaryContainer,
+        tabIndicatorBorder = Color.Transparent,
+        logBg = colors.surfaceContainerLowest,
+        logError = colors.error,
+        logWarn = warning,
+        logSuccess = success,
+        logHeader = colors.primary,
+        logText = colors.onSurface,
+        statusSuccess = success,
+        statusSuccessBg = successBg,
+        statusWarning = warning,
+        statusWarningBg = warningBg,
+        divider = colors.outlineVariant
+    )
+}
 
 private val SektorShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(26.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
-val LocalSektorGlass = staticCompositionLocalOf { LightGlassPalette }
+val LocalSektorGlass = staticCompositionLocalOf { materialGlassPalette(M3LightColorScheme, false) }
 
 @Composable
 fun SektorTheme(
     darkTheme: Boolean,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colors = if (darkTheme) DarkColorScheme else LightColorScheme
-    val glass = if (darkTheme) DarkGlassPalette else LightGlassPalette
+    val context = LocalContext.current
+    val colors = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> M3DarkColorScheme
+        else -> M3LightColorScheme
+    }
+    val glass = remember(colors, darkTheme) { materialGlassPalette(colors, darkTheme) }
     CompositionLocalProvider(LocalSektorGlass provides glass) {
         MaterialTheme(
             colorScheme = colors,
             shapes = SektorShapes
         ) {
-            CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
+            CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                 content()
             }
         }
     }
 }
 
-/**
- * Ambient layered gradient backdrop so translucent glass cards show depth cleanly
- * on all Android versions (API 26+) without expensive per-frame blur overhead.
- */
 object SektorMotion {
-    val tabSpec = tween<Float>(durationMillis = 190, easing = FastOutSlowInEasing)
+    val tabSpec = tween<Float>(durationMillis = 180, easing = FastOutSlowInEasing)
     val tabSpring = tabSpec
     val pillSpring = spring<Float>(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessMedium
     )
     val expandSpec: EnterTransition =
-        expandVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) +
-            fadeIn(animationSpec = tween(130, easing = FastOutSlowInEasing))
+        expandVertically(animationSpec = tween(150, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = tween(120, easing = FastOutSlowInEasing))
     val shrinkSpec: ExitTransition =
-        shrinkVertically(animationSpec = tween(130, easing = FastOutSlowInEasing)) +
-            fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+        shrinkVertically(animationSpec = tween(120, easing = FastOutSlowInEasing)) +
+            fadeOut(animationSpec = tween(110, easing = FastOutSlowInEasing))
 
     fun subTabTransition(forward: Boolean): ContentTransform {
         val dir = if (forward) 1 else -1
-        val enter = slideInHorizontally(tween(210, easing = FastOutSlowInEasing)) { dir * it / 14 } +
-            fadeIn(tween(190, easing = FastOutSlowInEasing))
-        val exit = slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -dir * it / 14 } +
-            fadeOut(tween(130, easing = FastOutSlowInEasing))
+        val enter = slideInHorizontally(tween(180, easing = FastOutSlowInEasing)) { dir * it / 16 } +
+            fadeIn(tween(150, easing = FastOutSlowInEasing))
+        val exit = slideOutHorizontally(tween(140, easing = FastOutSlowInEasing)) { -dir * it / 16 } +
+            fadeOut(tween(110, easing = FastOutSlowInEasing))
         return enter.togetherWith(exit)
     }
 }
 
-/**
- * Dialog wrapper with smooth scale+fade (modal) or slide-up+fade (full-screen)
- * enter/exit transitions without abrupt window popping.
- */
 @Composable
 fun SektorAnimatedDialog(
     onDismissRequest: () -> Unit,
@@ -402,43 +386,14 @@ fun SektorBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val glass = LocalSektorGlass.current
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val bgBrush = Brush.verticalGradient(
-                        colors = listOf(glass.backdropTop, glass.backdropMid, glass.backdropBottom)
-                    )
-                    val orb1Center = Offset(size.width * 0.14f, size.height * 0.08f)
-                    val orb1Radius = size.maxDimension * 0.48f
-                    val orb1Brush = Brush.radialGradient(
-                        colors = listOf(glass.orbPrimary, Color.Transparent),
-                        center = orb1Center,
-                        radius = orb1Radius
-                    )
-                    val orb2Center = Offset(size.width * 0.90f, size.height * 0.34f)
-                    val orb2Radius = size.maxDimension * 0.42f
-                    val orb2Brush = Brush.radialGradient(
-                        colors = listOf(glass.orbSecondary, Color.Transparent),
-                        center = orb2Center,
-                        radius = orb2Radius
-                    )
-                    onDrawBehind {
-                        drawRect(brush = bgBrush)
-                        drawCircle(brush = orb1Brush, center = orb1Center, radius = orb1Radius)
-                        drawCircle(brush = orb2Brush, center = orb2Center, radius = orb2Radius)
-                    }
-                }
-        )
-        content()
-    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+        content = content
+    )
 }
 
-/**
- * Translucent frosted-glass card with a luminous specular border and spring content sizing.
- */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -448,36 +403,26 @@ fun GlassCard(
     borderBrushOverride: Brush? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val glass = LocalSektorGlass.current
-    val fillBrush = remember(glass, elevated, subtle) {
-        when {
-            elevated -> Brush.verticalGradient(listOf(glass.cardElevatedTop, glass.cardElevatedBottom))
-            subtle -> Brush.verticalGradient(listOf(glass.cardSubtleTop, glass.cardSubtleBottom))
-            else -> Brush.verticalGradient(listOf(glass.cardFillTop, glass.cardFillBottom))
-        }
-    }
-    val borderBrush = borderBrushOverride ?: remember(glass) {
-        Brush.verticalGradient(listOf(glass.cardBorderTop, glass.cardBorderBottom))
+    val colors = MaterialTheme.colorScheme
+    val containerColor = when {
+        elevated -> colors.surfaceContainerHigh
+        subtle -> colors.surfaceContainer
+        else -> colors.surfaceContainerLow
     }
     Surface(
         modifier = modifier,
         shape = shape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, borderBrush)
+        color = containerColor,
+        contentColor = colors.onSurface,
+        border = borderBrushOverride?.let { BorderStroke(1.dp, it) }
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(fillBrush),
+            modifier = Modifier.fillMaxWidth(),
             content = content
         )
     }
 }
 
-/**
- * Floating capsule tab switcher with a spring-driven sliding frosted pill indicator.
- */
 @Composable
 fun GlassSegmentedTabs(
     titles: List<String>,
@@ -487,23 +432,19 @@ fun GlassSegmentedTabs(
     modifier: Modifier = Modifier,
     indicatorPosition: Float? = null,
     indicatorPositionProvider: (() -> Float)? = null,
-    height: Dp = 46.dp
+    height: Dp = 44.dp
 ) {
-    val glass = LocalSektorGlass.current
+    val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val trackShape = remember { RoundedCornerShape(16.dp) }
-    val pillShape = remember { RoundedCornerShape(12.dp) }
-    val pillBrush = remember(glass) {
-        Brush.verticalGradient(listOf(glass.tabIndicatorTop, glass.tabIndicatorBottom))
-    }
+    val trackShape = remember { RoundedCornerShape(22.dp) }
+    val pillShape = remember { RoundedCornerShape(18.dp) }
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(trackShape)
-            .background(glass.tabTrackFill)
-            .border(1.dp, glass.tabTrackBorder, trackShape)
+            .background(colors.surfaceContainerHigh)
             .padding(4.dp)
     ) {
         val count = maxOf(1, titles.size)
@@ -523,8 +464,7 @@ fun GlassSegmentedTabs(
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(pillShape)
-                .background(pillBrush)
-                .border(0.9.dp, glass.tabIndicatorBorder, pillShape)
+                .background(colors.secondaryContainer)
         )
 
         Row(modifier = Modifier.fillMaxSize()) {
@@ -532,11 +472,11 @@ fun GlassSegmentedTabs(
                 val selected = index == selectedIndex
                 val textColor by animateColorAsState(
                     targetValue = when {
-                        !enabled && !selected -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        selected -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        !enabled && !selected -> colors.onSurfaceVariant.copy(alpha = 0.45f)
+                        selected -> colors.onSecondaryContainer
+                        else -> colors.onSurfaceVariant
                     },
-                    animationSpec = tween(180),
+                    animationSpec = tween(130),
                     label = "tabTextColor"
                 )
                 Box(
@@ -573,10 +513,10 @@ fun GlassSegmentedTabs(
 fun PolishedProgressBar(
     progress: Float?,
     modifier: Modifier = Modifier,
-    height: Dp = 7.dp,
+    height: Dp = 6.dp,
     color: Color = MaterialTheme.colorScheme.primary
 ) {
-    val trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val barMod = modifier
         .fillMaxWidth()
         .height(height)
@@ -592,7 +532,7 @@ fun PolishedProgressBar(
     } else {
         val animated by animateFloatAsState(
             targetValue = progress.coerceIn(0f, 1f),
-            animationSpec = tween(durationMillis = 160),
+            animationSpec = tween(durationMillis = 140),
             label = "progressBar"
         )
         LinearProgressIndicator(
@@ -615,7 +555,8 @@ fun StatusPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        color = containerColor
+        color = containerColor,
+        contentColor = textColor
     ) {
         Text(
             text = text,
@@ -629,74 +570,46 @@ fun StatusPill(
     }
 }
 
-/**
- * Minimalist USB drive brand mark drawn via Canvas (zero external icon dependency).
- */
 @Composable
 fun SektorBrandLogo(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val r = w * 0.28f
-        drawRoundRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF0A66C2), Color(0xFF00A3B8)),
-                start = Offset(0f, 0f),
-                end = Offset(w, h)
-            ),
-            cornerRadius = CornerRadius(r, r)
-        )
-        // Subtle specular sheen on top half
-        drawRoundRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.26f), Color.Transparent),
-                startY = 0f,
-                endY = h * 0.55f
-            ),
-            cornerRadius = CornerRadius(r, r)
-        )
-        // USB metal plug
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.88f),
-            topLeft = Offset(w * 0.36f, h * 0.20f),
-            size = Size(w * 0.28f, h * 0.18f),
-            cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
-        )
-        // Plug pin holes
-        drawRect(
-            color = Color(0xFF0A66C2),
-            topLeft = Offset(w * 0.42f, h * 0.26f),
-            size = Size(w * 0.055f, h * 0.06f)
-        )
-        drawRect(
-            color = Color(0xFF008FA8),
-            topLeft = Offset(w * 0.525f, h * 0.26f),
-            size = Size(w * 0.055f, h * 0.06f)
-        )
-        // USB body
-        drawRoundRect(
-            color = Color.White,
-            topLeft = Offset(w * 0.27f, h * 0.36f),
-            size = Size(w * 0.46f, h * 0.44f),
-            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
-        )
-        // Flash bolt inside USB body
-        val bolt = Path().apply {
-            moveTo(w * 0.53f, h * 0.44f)
-            lineTo(w * 0.41f, h * 0.59f)
-            lineTo(w * 0.50f, h * 0.59f)
-            lineTo(w * 0.47f, h * 0.72f)
-            lineTo(w * 0.59f, h * 0.56f)
-            lineTo(w * 0.50f, h * 0.56f)
-            close()
+    val container = MaterialTheme.colorScheme.primaryContainer
+    val fg = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = modifier.drawWithCache {
+            val w = size.width
+            val h = size.height
+            val r = w * 0.28f
+            val bolt = Path().apply {
+                moveTo(w * 0.53f, h * 0.44f)
+                lineTo(w * 0.41f, h * 0.59f)
+                lineTo(w * 0.50f, h * 0.59f)
+                lineTo(w * 0.47f, h * 0.72f)
+                lineTo(w * 0.59f, h * 0.56f)
+                lineTo(w * 0.50f, h * 0.56f)
+                close()
+            }
+            onDrawBehind {
+                drawRoundRect(color = container, cornerRadius = CornerRadius(r, r))
+                drawRoundRect(
+                    color = fg.copy(alpha = 0.85f),
+                    topLeft = Offset(w * 0.36f, h * 0.20f),
+                    size = Size(w * 0.28f, h * 0.18f),
+                    cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+                )
+                drawRect(container, Offset(w * 0.42f, h * 0.26f), Size(w * 0.055f, h * 0.06f))
+                drawRect(container, Offset(w * 0.525f, h * 0.26f), Size(w * 0.055f, h * 0.06f))
+                drawRoundRect(
+                    color = fg,
+                    topLeft = Offset(w * 0.27f, h * 0.36f),
+                    size = Size(w * 0.46f, h * 0.44f),
+                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+                )
+                drawPath(bolt, color = container)
+            }
         }
-        drawPath(bolt, color = Color(0xFF0A66C2))
-    }
+    )
 }
 
-/**
- * Crisp Canvas icon for ThemeMode (System half-moon, Light sun, Dark crescent).
- */
 @Composable
 fun ThemeModeIcon(
     mode: ThemeMode,
@@ -758,9 +671,6 @@ fun ThemeModeIcon(
     }
 }
 
-/**
- * Crisp Canvas icon for contextual Help ("?" inside a circular outline).
- */
 @Composable
 fun HelpCircleIcon(
     tint: Color,
@@ -805,7 +715,6 @@ fun HelpCircleIcon(
     }
 }
 
-
 enum class SektorTaskThumbnail(val label: String) {
     ISO_DD("Pasang ISO"),
     WINDOWS_ISO("Pasang Windows"),
@@ -821,33 +730,21 @@ fun SektorTaskThumbnailCard(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
-    val glass = LocalSektorGlass.current
-    val surfaceTop = glass.innerSurfaceSelected
-    val surfaceBottom = glass.innerSurface
+    val tileBg = MaterialTheme.colorScheme.surfaceContainerHigh
     val cardShape = remember { RoundedCornerShape(14.dp) }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(64.dp)
+            .height(60.dp)
             .clip(cardShape)
-            .border(1.dp, accent.copy(alpha = 0.24f), cardShape)
+            .background(tileBg)
             .drawWithCache {
-                val bg = Brush.linearGradient(
-                    colors = listOf(surfaceTop, surfaceBottom),
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, size.height)
-                )
                 val cx = size.width / 2f
                 val cy = size.height / 2f
                 val s = minOf(size.width, size.height)
-                val glow = Brush.radialGradient(
-                    colors = listOf(accent.copy(alpha = 0.26f), Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = s * 0.95f
-                )
                 val badgeSize = s * 0.72f
                 val badgeTopLeft = Offset(cx - badgeSize / 2f, cy - badgeSize / 2f)
-                val badgeRadius = CornerRadius(badgeSize * 0.28f, badgeSize * 0.28f)
+                val badgeRadius = CornerRadius(badgeSize * 0.30f, badgeSize * 0.30f)
                 val sw = (s * 0.055f).coerceAtLeast(2f)
 
                 val boltPath = Path().apply {
@@ -874,10 +771,8 @@ fun SektorTaskThumbnailCard(
                 }
 
                 onDrawBehind {
-                    drawRect(brush = bg)
-                    drawRect(brush = glow)
                     drawRoundRect(
-                        color = accent.copy(alpha = 0.15f),
+                        color = accent.copy(alpha = 0.14f),
                         topLeft = badgeTopLeft,
                         size = Size(badgeSize, badgeSize),
                         cornerRadius = badgeRadius
@@ -888,7 +783,6 @@ fun SektorTaskThumbnailCard(
                             val r = s * 0.20f
                             val dcx = cx - s * 0.03f
                             val dcy = cy - s * 0.02f
-                            drawCircle(accent.copy(alpha = 0.20f), radius = r, center = Offset(dcx, dcy))
                             drawCircle(accent, radius = r, center = Offset(dcx, dcy), style = Stroke(width = sw))
                             drawCircle(accent, radius = r * 0.28f, center = Offset(dcx, dcy))
                             drawPath(boltPath, color = accent)
@@ -900,9 +794,9 @@ fun SektorTaskThumbnailCard(
                             val startY = cy - cell - gap / 2f
                             val cr = CornerRadius(s * 0.035f, s * 0.035f)
                             drawRoundRect(accent, Offset(startX, startY), Size(cell, cell), cr)
-                            drawRoundRect(accent.copy(alpha = 0.82f), Offset(startX + cell + gap, startY), Size(cell, cell), cr)
-                            drawRoundRect(accent.copy(alpha = 0.82f), Offset(startX, startY + cell + gap), Size(cell, cell), cr)
-                            drawRoundRect(accent.copy(alpha = 0.62f), Offset(startX + cell + gap, startY + cell + gap), Size(cell, cell), cr)
+                            drawRoundRect(accent.copy(alpha = 0.85f), Offset(startX + cell + gap, startY), Size(cell, cell), cr)
+                            drawRoundRect(accent.copy(alpha = 0.85f), Offset(startX, startY + cell + gap), Size(cell, cell), cr)
+                            drawRoundRect(accent.copy(alpha = 0.68f), Offset(startX + cell + gap, startY + cell + gap), Size(cell, cell), cr)
                         }
                         SektorTaskThumbnail.VENTOY -> {
                             val barH = s * 0.075f
@@ -911,7 +805,7 @@ fun SektorTaskThumbnailCard(
                             val startY = cy - totalH / 2f
                             val left = cx - s * 0.22f
                             val widths = floatArrayOf(s * 0.44f, s * 0.36f, s * 0.28f)
-                            val alphas = floatArrayOf(0.95f, 0.62f, 0.38f)
+                            val alphas = floatArrayOf(0.95f, 0.68f, 0.45f)
                             val cr = CornerRadius(barH * 0.45f, barH * 0.45f)
                             for (i in 0..2) {
                                 drawRoundRect(
@@ -934,7 +828,7 @@ fun SektorTaskThumbnailCard(
                             val cr = CornerRadius(s * 0.03f, s * 0.03f)
                             for (r in 0 until rows) {
                                 for (c in 0 until cols) {
-                                    val a = if ((r + c) % 2 == 0) 0.90f else 0.38f
+                                    val a = if ((r + c) % 2 == 0) 0.92f else 0.42f
                                     drawRoundRect(
                                         color = accent.copy(alpha = a),
                                         topLeft = Offset(startX + c * (cell + gap), startY + r * (cell + gap)),
@@ -945,7 +839,7 @@ fun SektorTaskThumbnailCard(
                             }
                         }
                         SektorTaskThumbnail.FILE_MANAGER -> {
-                            drawPath(folderPath, color = accent.copy(alpha = 0.26f))
+                            drawPath(folderPath, color = accent.copy(alpha = 0.22f))
                             drawPath(folderPath, color = accent, style = Stroke(width = sw, cap = StrokeCap.Round))
                         }
                         SektorTaskThumbnail.DOWNLOAD_USB -> {

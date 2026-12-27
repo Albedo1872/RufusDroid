@@ -14,11 +14,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.awan.sektor"
+        applicationId = "com.awan.sektor.m3"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.9.13-release"
+        versionCode = 24
+        versionName = "0.9.14-m3-proto"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -28,7 +28,7 @@ android {
 
         externalNativeBuild {
             cmake {
-                cFlags += listOf("-O2", "-D_FILE_OFFSET_BITS=64")
+                cFlags += listOf("-Os", "-D_FILE_OFFSET_BITS=64")
             }
         }
     }
@@ -76,6 +76,12 @@ android {
 
     androidResources {
         noCompress += listOf("gzbin", "bin")
+        localeFilters.addAll(listOf("en", "in", "id"))
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     externalNativeBuild {
@@ -106,7 +112,13 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/META-INF/androidx.*.version",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json"
+            )
         }
     }
 }

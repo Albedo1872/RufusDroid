@@ -90,7 +90,6 @@ fun SektorGridLauncher(
     onSelectTask: (GridTaskDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val glass = LocalSektorGlass.current
     val rows = GridTaskDestination.entries.chunked(2)
 
     Column(
@@ -114,14 +113,14 @@ fun SektorGridLauncher(
                         GridTaskDestination.DOWNLOAD_USB -> Color(0xFF06B6D4)
                     }
                     Surface(
+                        onClick = { onSelectTask(task) },
+                        enabled = enabled,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(enabled = enabled) { onSelectTask(task) },
-                        shape = RoundedCornerShape(18.dp),
-                        color = glass.cardFillTop,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, glass.cardBorderTop)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),

@@ -441,13 +441,13 @@ fun SektorScreen(
     }
 
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    scrolledContainerColor = Color.Transparent
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                 ),
                 title = {
                     Row(
@@ -464,7 +464,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.13 · USB OTG",
+                                "v0.9.14 · M3",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1801,20 +1801,34 @@ private fun ProgressCard(
         else -> Icons.Default.Info to if (flashState.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     }
 
+    val isIdle = flashState.status == FlashStatus.IDLE && flashState.errorMessage == null
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
-        elevated = flashState.isActive || flashState.status == FlashStatus.DONE || flashState.status == FlashStatus.ERROR
+        elevated = flashState.isActive || flashState.status == FlashStatus.DONE || flashState.status == FlashStatus.ERROR,
+        subtle = isIdle
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (isIdle) 10.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (isIdle) {
+                    Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                } else {
+                    Arrangement.spacedBy(8.dp)
+                }
+            ) {
+                Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(if (isIdle) 18.dp else 20.dp))
                 Text(
                     flashState.message,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = if (isIdle) FontWeight.Medium else FontWeight.SemiBold,
+                    color = if (isIdle) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = if (isIdle) Modifier else Modifier.weight(1f)
                 )
                 if (flashState.isActive) {
                     TextButton(
