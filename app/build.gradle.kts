@@ -17,8 +17,8 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.9.12-ux"
+        versionCode = 23
+        versionName = "0.9.13-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -33,13 +33,30 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("SEKTOR_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("SEKTOR_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SEKTOR_KEY_ALIAS")
+                keyPassword = System.getenv("SEKTOR_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val ksPath = System.getenv("SEKTOR_KEYSTORE_PATH")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

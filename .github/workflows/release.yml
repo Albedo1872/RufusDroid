@@ -1,0 +1,171 @@
+name: Release Sektor
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Install system filesystem, autotools & archive tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dosfstools exfatprogs ntfs-3g e2fsprogs gdisk genisoimage xz-utils gzip mtools parted autoconf automake libtool pkg-config libgcrypt20-dev
+
+      - name: Detect Android NDK
+        run: |
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ] && [ -d "${ANDROID_HOME}/ndk" ]; then
+            NDK_DIR="$(ls -d "${ANDROID_HOME}/ndk/"* | sort -V | tail -n 1)"
+          fi
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" "cmake;3.22.1"
+            NDK_DIR="${ANDROID_HOME}/ndk/27.2.12479018"
+          fi
+          NDK_VER="$(basename "$NDK_DIR")"
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_VERSION=$NDK_VER" >> "$GITHUB_ENV"
+
+      - name: Cache prebuilt ntfs-3g
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/cpp/prebuilt
+            ~/.cache/rufusdroid-native
+          key: ntfs3g-2022.10.3-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('scripts/build_ntfs3g.py') }}
+
+      - name: Build ntfs-3g
+        run: python3 scripts/build_ntfs3g.py --android-abi arm64-v8a --host-out "${{ runner.temp }}/native-host-ntfs"
+
+      - name: Cache prebuilt e2fsprogs
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/cpp/prebuilt_e2fs
+            ~/.cache/rufusdroid-e2fs
+          key: e2fsprogs-1.47.1-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('scripts/build_e2fsprogs.py') }}
+
+      - name: Build e2fsprogs
+        run: python3 scripts/build_e2fsprogs.py --android-abi arm64-v8a --host-out "${{ runner.temp }}/native-host-e2fs"
+
+      - name: Cache FatFs sources
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/cpp/prebuilt_fatfs
+          key: fatfs-r015-${{ hashFiles('scripts/fetch_fatfs.py') }}
+
+      - name: Fetch & configure FatFs
+        run: python3 scripts/fetch_fatfs.py
+
+      - name: Link combined host JNI library
+        run: python3 scripts/link_host_native.py --out "${{ runner.temp }}/native-host"
+
+      - name: Download & prepare official Ventoy assets
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VENTOY_CACHE_DIR: ${{ runner.temp }}/ventoy-cache
+        run: python3 scripts/prepare_ventoy_assets.py app/src/main/assets/ventoy
+
+      - name: Download & prepare UEFI:NTFS asset
+        run: python3 scripts/prepare_uefi_ntfs.py app/src/main/assets/uefi
+
+      - name: Generate synthetic Windows test ISOs
+        run: |
+          STAGE="${{ runner.temp }}/win-iso-stage"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/efi/boot" "$STAGE/sources"
+          dd if=/dev/urandom of="$STAGE/efi/boot/bootx64.efi" bs=1024 count=64 status=none
+          dd if=/dev/urandom of="$STAGE/sources/install.wim" bs=1024 count=2048 status=none
+          printf "bootmgr" > "$STAGE/bootmgr"
+          genisoimage -quiet -udf -J -r -iso-level 3 -V "WIN11_TEST" -o "${{ runner.temp }}/test-win.iso" "$STAGE"
+          genisoimage -quiet -J -r -V "WIN_JOLIET" -o "${{ runner.temp }}/test-win-joliet.iso" "$STAGE"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Run JVM Unit Tests
+        env:
+          RUFUS_DUMP_TEST_IMAGES_DIR: ${{ runner.temp }}/rufus-fs-test
+          RUFUS_HOST_NATIVE_DIR: ${{ runner.temp }}/native-host
+          RUFUS_REQUIRE_NATIVE: "true"
+          RUFUS_TEST_WIN_ISO: ${{ runner.temp }}/test-win.iso
+          RUFUS_TEST_WIN_JOLIET_ISO: ${{ runner.temp }}/test-win-joliet.iso
+        run: gradle testDebugUnitTest --stacktrace
+
+      - name: Decode release keystore
+        env:
+          SEKTOR_KEYSTORE_BASE64: ${{ secrets.SEKTOR_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SEKTOR_KEYSTORE_BASE64" ]; then
+            echo "ERROR: SEKTOR_KEYSTORE_BASE64 secret is required for release signing."
+            exit 1
+          fi
+          KS_PATH="${{ runner.temp }}/sektor-release.jks"
+          printf '%s' "$SEKTOR_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$KS_PATH"
+          echo "SEKTOR_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+
+      - name: Build signed Release APK & AAB
+        env:
+          SEKTOR_KEYSTORE_PASSWORD: ${{ secrets.SEKTOR_KEYSTORE_PASSWORD }}
+          SEKTOR_KEY_ALIAS: ${{ secrets.SEKTOR_KEY_ALIAS }}
+          SEKTOR_KEY_PASSWORD: ${{ secrets.SEKTOR_KEY_PASSWORD }}
+        run: gradle assembleRelease bundleRelease --stacktrace
+
+      - name: Verify Release APK assets & package outputs
+        run: |
+          python3 scripts/verify_apk_assets.py app/build/outputs/apk/release/app-release.apk
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            TAG="dev-${GITHUB_SHA::7}"
+          fi
+          OUT="${{ runner.temp }}/release-out"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT/Sektor-${TAG}-arm64-v8a.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$OUT/Sektor-${TAG}.aab"
+          cp app/build/outputs/mapping/release/mapping.txt "$OUT/Sektor-${TAG}-mapping.txt"
+          (cd "$OUT" && sha256sum * > SHA256SUMS.txt)
+          ls -lh "$OUT"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sektor-release-bundle
+          path: ${{ runner.temp }}/release-out/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          OUT="${{ runner.temp }}/release-out"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT"/* --clobber
+          else
+            gh release create "$TAG" "$OUT"/* \
+              --title "Sektor ${TAG}" \
+              --generate-notes
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/sektor-release.jks"

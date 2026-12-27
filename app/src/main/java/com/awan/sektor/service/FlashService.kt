@@ -668,7 +668,13 @@ class FlashService : Service() {
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
-                activeJob?.cancel(CancellationException("Dibatalkan oleh pengguna"))
+                val job = activeJob
+                if (job?.isActive == true) {
+                    job.cancel(CancellationException("Dibatalkan oleh pengguna"))
+                } else {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
         return START_NOT_STICKY
@@ -1314,6 +1320,23 @@ class FlashService : Service() {
                 }
 
                 driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                    if (totalBytes > 0L) {
+                        val listing = runCatching {
+                            UsbFileManager.listDirectory(botDevice, partition, destDirPath, FlashStateHolder::log)
+                        }.getOrNull()
+                        if (listing != null && listing.totalBytes > 0L) {
+                            val existingBytes = listing.entries
+                                .firstOrNull { !it.isDirectory && it.name.equals(fileName, ignoreCase = true) }
+                                ?.sizeBytes ?: 0L
+                            val effectiveFree = listing.freeBytes + existingBytes
+                            if (totalBytes > effectiveFree) {
+                                throw IOException(
+                                    "Sisa ruang USB tidak cukup (${Formatters.formatBytes(effectiveFree)} tersedia, " +
+                                        "butuh ${Formatters.formatBytes(totalBytes)})."
+                                )
+                            }
+                        }
+                    }
                     val xferStart = System.nanoTime()
                     writtenBytes = UsbFileManager.importStream(
                         device = botDevice,
@@ -1346,12 +1369,12 @@ class FlashService : Service() {
                                 val pct = ((done * 100L) / knownTotal).toInt().coerceIn(0, 100)
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
-                                    buildNotification("Mengunduh $fileName ($pct%)", pct, false)
+                                    buildNotification(String.format(Locale.US, "Mengunduh %s (%d%% · %.1f MB/s)", fileName, pct, speed), pct, false)
                                 )
                             } else {
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
-                                    buildNotification("Mengunduh $fileName (${Formatters.formatBytes(done)})", 0, true)
+                                    buildNotification(String.format(Locale.US, "Mengunduh %s (%s · %.1f MB/s)", fileName, Formatters.formatBytes(done), speed), 0, true)
                                 )
                             }
                             lastNotifNs = now
@@ -1830,8 +1853,14 @@ class FlashService : Service() {
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(this, 0, openIntent, pendingFlags)
 
+        val smallIcon = when {
+            ongoing -> android.R.drawable.stat_sys_download
+            text.startsWith("Gagal:") -> android.R.drawable.stat_notify_error
+            else -> android.R.drawable.stat_sys_download_done
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(smallIcon)
             .setContentTitle("Sektor")
             .setContentText(text)
             .setContentIntent(pendingIntent)
@@ -1840,6 +1869,11 @@ class FlashService : Service() {
             .apply {
                 if (ongoing) {
                     setProgress(100, progress, indeterminate)
+                    val cancelIntent = Intent(this@FlashService, FlashService::class.java).apply {
+                        action = ACTION_CANCEL
+                    }
+                    val cancelPendingIntent = PendingIntent.getService(this@FlashService, 1, cancelIntent, pendingFlags)
+                    addAction(android.R.drawable.ic_menu_close_clear_cancel, "Batalkan", cancelPendingIntent)
                 } else {
                     setAutoCancel(true)
                 }

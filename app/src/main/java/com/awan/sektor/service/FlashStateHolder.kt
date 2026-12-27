@@ -1,5 +1,6 @@
 package com.awan.sektor.service
 
+import androidx.compose.runtime.Immutable
 import com.awan.sektor.usb.UsbProbeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ enum class FlashStatus {
     ERROR
 }
 
+@Immutable
 data class FlashUiState(
     val status: FlashStatus = FlashStatus.IDLE,
     val bytesProcessed: Long = 0L,

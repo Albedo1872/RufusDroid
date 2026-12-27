@@ -1,5 +1,6 @@
 package com.awan.sektor
 
+import com.awan.sektor.ui.UiLayoutMode
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
     private var ventoyPersistState by mutableStateOf(VentoyPersistenceUiState())
     private var ventoyConfigHubState by mutableStateOf(VentoyConfigHubUiState())
     private var themeModeState by mutableStateOf(ThemeMode.SYSTEM)
+    private var uiLayoutModeState by mutableStateOf(UiLayoutMode.STUDIO)
 
     private val probeMutex = Mutex()
     private val activeProbeJobs = mutableMapOf<Int, Job>()
@@ -139,9 +141,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val savedTheme = getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE)
-            .getString("theme_mode", ThemeMode.SYSTEM.name)
+        val prefs = getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE)
+        val savedTheme = prefs.getString("theme_mode", ThemeMode.SYSTEM.name)
         themeModeState = runCatching { ThemeMode.valueOf(savedTheme ?: "") }.getOrDefault(ThemeMode.SYSTEM)
+        val savedLayout = prefs.getString("ui_layout_mode", UiLayoutMode.STUDIO.name)
+        uiLayoutModeState = runCatching { UiLayoutMode.valueOf(savedLayout ?: "") }.getOrDefault(UiLayoutMode.STUDIO)
         driveManager = UsbDriveManager(this)
         ventoyMetaState = AndroidVentoyAssetProvider(assets).loadMeta()
         registerUsbReceivers()
@@ -179,6 +183,14 @@ class MainActivity : ComponentActivity() {
                             .edit()
                             .putString("theme_mode", next.name)
                             .apply()
+                    },
+                    uiLayoutMode = uiLayoutModeState,
+                    onUiLayoutModeChange = { next ->
+                        uiLayoutModeState = next
+                        getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("ui_layout_mode", next.name)
+                            .commit()
                     },
                     drives = drivesState,
                     selectedDeviceId = selectedDeviceIdState,
