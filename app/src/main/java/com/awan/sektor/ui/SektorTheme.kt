@@ -94,9 +94,9 @@ enum class ThemeMode(val label: String) {
     DARK("Gelap")
 }
 
-enum class UiLayoutMode(val label: String, val subtitle: String) {
-    STUDIO("Studio", "Workbench terpadu dengan tab geser"),
-    GRID("Grid Launcher", "Kartu tugas terpisah & fokus per fitur")
+enum class UiLayoutMode(val label: String) {
+    STUDIO("Default"),
+    GRID("Grid")
 }
 
 @Immutable
@@ -826,7 +826,7 @@ fun SektorTaskThumbnailCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(78.dp)
+            .height(60.dp)
             .clip(RoundedCornerShape(14.dp))
             .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
             .drawWithCache {

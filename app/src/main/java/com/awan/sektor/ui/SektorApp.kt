@@ -217,6 +217,8 @@ fun SektorScreen(
     }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    var localLayoutMode by remember(uiLayoutMode) { mutableStateOf(uiLayoutMode) }
+    val effectiveLayoutMode = localLayoutMode
     var activeGridTask by remember { mutableStateOf<GridTaskDestination?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     LaunchedEffect(pagerState) {
@@ -385,7 +387,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.8 · Non-Root USB Utility",
+                                "v0.9.9 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -445,17 +447,13 @@ fun SektorScreen(
                             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = glass.divider)
                             UiLayoutMode.entries.forEach { layout ->
                                 DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Text("UI: ${layout.label}", style = MaterialTheme.typography.bodyMedium)
-                                            Text(layout.subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    },
-                                    trailingIcon = if (layout == uiLayoutMode) {
+                                    text = { Text(layout.label, style = MaterialTheme.typography.bodyMedium) },
+                                    trailingIcon = if (layout == effectiveLayoutMode) {
                                         { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
                                     } else null,
                                     onClick = {
                                         showThemeMenu = false
+                                        localLayoutMode = layout
                                         onUiLayoutModeChange(layout)
                                     }
                                 )
@@ -475,7 +473,7 @@ fun SektorScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Pinned USB Drive Card
             UsbDeviceCard(
@@ -489,7 +487,7 @@ fun SektorScreen(
                 onEject = onEjectDrive
             )
 
-            if (uiLayoutMode == UiLayoutMode.STUDIO) {
+            if (effectiveLayoutMode == UiLayoutMode.STUDIO) {
                 // Floating Glass Capsule Tab Selector
                 val tabTitles = listOf("ISO / DD", "Ventoy", "Format", "File")
                 val pillPos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
@@ -503,7 +501,7 @@ fun SektorScreen(
 
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 1,
+                    beyondViewportPageCount = 0,
                     userScrollEnabled = !flashState.isActive,
                     verticalAlignment = Alignment.Top,
                     pageSpacing = 12.dp,
@@ -1037,7 +1035,7 @@ FileManagerTab(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
     }
