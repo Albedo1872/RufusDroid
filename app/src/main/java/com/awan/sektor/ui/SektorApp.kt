@@ -574,8 +574,7 @@ fun SektorScreen(
             }
 
 
-            @Composable
-            fun renderIsoDdTab() {
+            val renderIsoDdTab: @Composable () -> Unit = {
                 IsoDdTab(
                 bootSelection = bootSelection,
                 selectedIso = selectedIso,
@@ -632,8 +631,7 @@ fun SektorScreen(
                 )
             }
 
-            @Composable
-            fun renderVentoyTab() {
+            val renderVentoyTab: @Composable () -> Unit = {
                 VentoyTab(
                 packageMeta = ventoyPackageMeta,
                 diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
@@ -690,8 +688,7 @@ fun SektorScreen(
                 )
             }
 
-            @Composable
-            fun renderFormatTab() {
+            val renderFormatTab: @Composable () -> Unit = {
                 FormatTab(
                 request = formatRequest,
                 isBusy = flashState.isActive,
@@ -702,8 +699,7 @@ fun SektorScreen(
                 )
             }
 
-            @Composable
-            fun renderFileManagerTab() {
+            val renderFileManagerTab: @Composable () -> Unit = {
                 FileManagerTab(
                 hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
                 isServiceBusy = flashState.isActive,
@@ -753,7 +749,6 @@ fun SektorScreen(
                 }
                 )
                 }
-
             // Progress Card
             ProgressCard(flashState = flashState, onCancel = onCancelOperation)
 
