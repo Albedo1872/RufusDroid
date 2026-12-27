@@ -33,6 +33,7 @@ import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
 import com.rufusdroid.app.engine.VentoyDetector
 import com.rufusdroid.app.engine.VentoyInstaller
 import com.rufusdroid.app.engine.VentoyOperation
+import com.rufusdroid.app.engine.VentoyConfigHubEngine
 import com.rufusdroid.app.engine.VentoyPersistPhase
 import com.rufusdroid.app.engine.VentoyPersistenceEngine
 import com.rufusdroid.app.engine.VentoyPersistenceRequest
@@ -77,6 +78,7 @@ class FlashService : Service() {
         const val ACTION_FS_DOWNLOAD = "com.rufusdroid.app.action.FS_DOWNLOAD"
         const val ACTION_FS_COPY_INTERNAL = "com.rufusdroid.app.action.FS_COPY_INTERNAL"
         const val ACTION_VENTOY_CREATE_PERSIST = "com.rufusdroid.app.action.VENTOY_CREATE_PERSIST"
+        const val ACTION_VENTOY_INSTALL_THEME = "com.rufusdroid.app.action.VENTOY_INSTALL_THEME"
         const val ACTION_CANCEL = "com.rufusdroid.app.action.CANCEL_FLASH"
 
         const val EXTRA_DEVICE_ID = "extra_device_id"
@@ -128,6 +130,7 @@ class FlashService : Service() {
         const val EXTRA_VP_IMAGE_PATH = "extra_vp_image_path"
         const val EXTRA_VP_OVERWRITE = "extra_vp_overwrite"
         const val EXTRA_VP_AUTOSEL = "extra_vp_autosel"
+        const val EXTRA_VT_ACTIVATE = "extra_vt_activate"
 
         fun startFlash(
             context: Context,
@@ -353,6 +356,31 @@ class FlashService : Service() {
                 putExtra(EXTRA_VP_IMAGE_PATH, request.imagePath ?: "")
                 putExtra(EXTRA_VP_OVERWRITE, request.overwriteExisting)
                 putExtra(EXTRA_VP_AUTOSEL, request.autoSelect)
+                putExtra(EXTRA_HIGH_SPEED, highSpeed)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startVentoyInstallTheme(
+            context: Context,
+            deviceId: Int,
+            partition: UsbPartitionInfo,
+            archiveUri: Uri,
+            activate: Boolean,
+            highSpeed: Boolean
+        ) {
+            val intent = Intent(context, FlashService::class.java).apply {
+                action = ACTION_VENTOY_INSTALL_THEME
+                data = archiveUri
+                clipData = ClipData.newRawUri("theme", archiveUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                putExtra(EXTRA_DEVICE_ID, deviceId)
+                putExtra(EXTRA_FS_TYPE, partition.fsType.code)
+                putExtra(EXTRA_FS_LABEL, partition.fsLabel)
+                putExtra(EXTRA_FS_START_LBA, partition.startLba)
+                putExtra(EXTRA_FS_SECTOR_COUNT, partition.sectorCount)
+                putExtra(EXTRA_FS_URI, archiveUri.toString())
+                putExtra(EXTRA_VT_ACTIVATE, activate)
                 putExtra(EXTRA_HIGH_SPEED, highSpeed)
             }
             ContextCompat.startForegroundService(context, intent)
@@ -616,6 +644,27 @@ class FlashService : Service() {
                 )
                 startForegroundWithNotification("Menyiapkan file persistensi Ventoy...", 0, indeterminate = true)
                 beginVentoyCreatePersistence(deviceId, fallbackPart, req, highSpeed)
+            }
+            ACTION_VENTOY_INSTALL_THEME -> {
+                if (activeJob?.isActive == true) {
+                    FlashStateHolder.log("SERVICE: Proses USB lain masih berjalan.")
+                    return START_NOT_STICKY
+                }
+                val deviceId = intent.getIntExtra(EXTRA_DEVICE_ID, -1)
+                val fsType = UsbFsType.fromCode(intent.getIntExtra(EXTRA_FS_TYPE, 0))
+                val fsLabel = intent.getStringExtra(EXTRA_FS_LABEL) ?: fsType.label
+                val startLba = intent.getLongExtra(EXTRA_FS_START_LBA, -1L)
+                val sectorCount = intent.getLongExtra(EXTRA_FS_SECTOR_COUNT, 0L)
+                val uriStr = intent.getStringExtra(EXTRA_FS_URI)
+                val activate = intent.getBooleanExtra(EXTRA_VT_ACTIVATE, true)
+                val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
+                if (deviceId == -1 || startLba < 0L || sectorCount <= 0L || uriStr.isNullOrBlank()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val fallbackPart = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
+                startForegroundWithNotification("Memasang tema GRUB2 Ventoy...", 0, indeterminate = true)
+                beginVentoyInstallTheme(deviceId, fallbackPart, Uri.parse(uriStr), activate, highSpeed)
             }
             ACTION_CANCEL -> {
                 FlashStateHolder.log("SERVICE: Permintaan pembatalan diterima.")
@@ -1610,6 +1659,107 @@ class FlashService : Service() {
             FlashStateHolder.notifyFsChanged()
             FlashStateHolder.log("PERSIST: Selesai ($summary)")
             notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Persistensi siap: $displayName", 100, false, false))
+        }
+    }
+
+    private fun beginVentoyInstallTheme(
+        deviceId: Int,
+        fallbackPartition: UsbPartitionInfo,
+        archiveUri: Uri,
+        activate: Boolean,
+        highSpeed: Boolean
+    ) {
+        runWithWakeLock {
+            val startNs = System.nanoTime()
+            var lastNotifNs = startNs - 400_000_000L
+            val archiveInfo = SafImageSource.inspect(contentResolver, archiveUri, includeMetadata = false)
+            val archiveName = archiveInfo.displayName.ifBlank { "theme.zip" }
+
+            FlashStateHolder.updateState {
+                FlashUiState(
+                    status = FlashStatus.PREPARING,
+                    message = "Membaca arsip tema $archiveName..."
+                )
+            }
+            val usbDevice = driveManager.findDeviceById(deviceId)
+                ?: throw IOException("Perangkat USB tidak lagi terhubung.")
+
+            val input = contentResolver.openInputStream(archiveUri)
+                ?: throw IOException("Tidak dapat membuka file arsip tema '$archiveName'.")
+
+            val installed = input.use { stream ->
+                driveManager.openBotDevice(usbDevice, FlashStateHolder::log, highSpeedMode = highSpeed).use { botDevice ->
+                    val partition = runCatching {
+                        PartitionScanner.scan(botDevice).firstOrNull {
+                            it.startLba == fallbackPartition.startLba && it.isSupported
+                        }
+                    }.getOrNull() ?: fallbackPartition
+
+                    VentoyConfigHubEngine.installThemeArchive(
+                        device = botDevice,
+                        partition = partition,
+                        archiveName = archiveName,
+                        inputStream = stream,
+                        activate = activate,
+                        cacheDir = cacheDir,
+                        logger = FlashStateHolder::log,
+                        onStatus = { msg ->
+                            FlashStateHolder.updateState {
+                                it.copy(
+                                    status = FlashStatus.PREPARING,
+                                    customFraction = null,
+                                    message = msg
+                                )
+                            }
+                            notificationManager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification(msg, 0, indeterminate = true)
+                            )
+                        },
+                        onProgress = { doneBytes, totalBytes, filesDone, totalFiles, currentName ->
+                            val now = System.nanoTime()
+                            val dt = maxOf(0.001, (now - startNs) / 1_000_000_000.0)
+                            val speed = (doneBytes / (1024.0 * 1024.0)) / dt
+                            val frac = if (totalBytes > 0L) (doneBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else (filesDone.toFloat() / maxOf(1, totalFiles))
+                            FlashStateHolder.updateState {
+                                it.copy(
+                                    status = FlashStatus.WRITING,
+                                    bytesProcessed = doneBytes,
+                                    totalBytes = totalBytes,
+                                    isoTotalBytes = totalBytes,
+                                    customFraction = frac,
+                                    speedMBps = speed,
+                                    etaSeconds = 0L,
+                                    message = "Tema ($filesDone/$totalFiles): $currentName"
+                                )
+                            }
+                            if (now - lastNotifNs >= 500_000_000L) {
+                                val pct = (frac * 100f).toInt().coerceIn(0, 100)
+                                notificationManager.notify(
+                                    NOTIFICATION_ID,
+                                    buildNotification("Memasang tema ($filesDone/$totalFiles) $pct%", pct, false)
+                                )
+                                lastNotifNs = now
+                            }
+                        }
+                    )
+                }
+            }
+
+            val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
+            val summary = "${installed.name} · ${installed.fileCount} file · ${Formatters.formatEta(elapsedSec)}"
+            FlashStateHolder.updateState {
+                it.copy(
+                    status = FlashStatus.DONE,
+                    customFraction = 1f,
+                    elapsedSeconds = elapsedSec,
+                    doneSummary = summary,
+                    message = "Tema '${installed.name}' terpasang!",
+                    errorMessage = null
+                )
+            }
+            FlashStateHolder.notifyFsChanged()
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Tema terpasang: ${installed.name}", 100, false, false))
         }
     }
 

@@ -2,24 +2,18 @@ package com.rufusdroid.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -30,16 +24,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,17 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.rufusdroid.app.engine.PartitionScheme
 import com.rufusdroid.app.engine.NativeBridge
 import com.rufusdroid.app.engine.TargetFilesystem
 import com.rufusdroid.app.engine.VentoyAssetMeta
-import com.rufusdroid.app.engine.VentoyConfig
 import com.rufusdroid.app.engine.VentoyDiskInfo
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyRequest
@@ -72,32 +58,17 @@ private val VENTOY_CLUSTER_OPTIONS = listOf(
     128 * 1024 to "128 KB"
 )
 
-private val TIMEOUT_OPTIONS = listOf(
-    0 to "Mati",
-    5 to "5 detik",
-    10 to "10 detik",
-    30 to "30 detik"
-)
-
-private val DISPLAY_MODE_OPTIONS = listOf(
-    "GUI" to "GUI (Default)",
-    "CLI" to "CLI (Teks)"
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VentoyTab(
     packageMeta: VentoyAssetMeta?,
     diskInfo: VentoyDiskInfo?,
     request: VentoyRequest,
-    config: VentoyConfig,
     isBusy: Boolean,
     canRun: Boolean,
     onRequestChange: (VentoyRequest) -> Unit,
-    onConfigChange: (VentoyConfig) -> Unit,
     onAction: (VentoyOperation) -> Unit,
-    onSaveConfigJson: (String) -> Unit,
-    onSaveConfigToUsb: ((String) -> Unit)? = null,
+    onOpenConfigHub: (Int) -> Unit,
     onOpenVentoyFolder: ((String) -> Unit)? = null,
     onDownloadToVentoy: (() -> Unit)? = null,
     onOpenPersistenceWizard: (() -> Unit)? = null,
@@ -106,7 +77,6 @@ fun VentoyTab(
     var schemeExpanded by remember { mutableStateOf(false) }
     var fsExpanded by remember { mutableStateOf(false) }
     var clusterExpanded by remember { mutableStateOf(false) }
-    var showConfigDialog by remember { mutableStateOf(false) }
 
     val hasAssets = packageMeta != null
     val needsUpdate = packageMeta != null && diskInfo != null && diskInfo.version != packageMeta.version
@@ -360,7 +330,7 @@ fun VentoyTab(
                             Text("Bersihkan")
                         }
                         OutlinedButton(
-                            onClick = { showConfigDialog = true },
+                            onClick = { onOpenConfigHub(0) },
                             enabled = !isBusy,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -398,13 +368,25 @@ fun VentoyTab(
                                 Text("Unduh ISO ke USB (Internet)")
                             }
                         }
-                        if (onOpenPersistenceWizard != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (onOpenPersistenceWizard != null) {
+                                OutlinedButton(
+                                    onClick = onOpenPersistenceWizard,
+                                    enabled = canRun,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Persistence (.dat)", maxLines = 1)
+                                }
+                            }
                             OutlinedButton(
-                                onClick = onOpenPersistenceWizard,
+                                onClick = { onOpenConfigHub(1) },
                                 enabled = canRun,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Text("Persistence Wizard (.dat)")
+                                Text("Tema GRUB2", maxLines = 1)
                             }
                         }
                     }
@@ -414,210 +396,4 @@ fun VentoyTab(
 
     }
 
-    if (showConfigDialog) {
-        val usbSaver = if (diskInfo != null && canRun && NativeBridge.isLoaded) onSaveConfigToUsb else null
-        VentoyConfigDialog(
-            config = config,
-            onConfigChange = onConfigChange,
-            onSave = { json -> onSaveConfigJson(json) },
-            onSaveToUsb = usbSaver,
-            onDismiss = { showConfigDialog = false }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Suppress("DEPRECATION")
-@Composable
-private fun VentoyConfigDialog(
-    config: VentoyConfig,
-    onConfigChange: (VentoyConfig) -> Unit,
-    onSave: (String) -> Unit,
-    onSaveToUsb: ((String) -> Unit)?,
-    onDismiss: () -> Unit
-) {
-    val clipboard = LocalClipboardManager.current
-    var timeoutExpanded by remember { mutableStateOf(false) }
-    var displayExpanded by remember { mutableStateOf(false) }
-    val jsonPreview = remember(config) { config.toJson() }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Pusat Konfigurasi (ventoy.json)") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    "Simpan file ini ke folder /ventoy/ventoy.json di dalam partisi \"Ventoy\" (buat folder ventoy huruf kecil jika belum ada).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                ConfigSwitchRow(
-                    title = "Bypass cek Windows 11",
-                    subtitle = "Lewati cek TPM, Secure Boot, RAM, & CPU (VTOY_WIN11_BYPASS_CHECK).",
-                    checked = config.win11BypassCheck,
-                    onCheckedChange = { onConfigChange(config.copy(win11BypassCheck = it)) }
-                )
-                ConfigSwitchRow(
-                    title = "Bypass akun Microsoft (NRO)",
-                    subtitle = "Aktifkan akun lokal saat setup Win11 (VTOY_WIN11_BYPASS_NRO).",
-                    checked = config.win11BypassNro,
-                    onCheckedChange = { onConfigChange(config.copy(win11BypassNro = it)) }
-                )
-
-                val timeoutLabel = TIMEOUT_OPTIONS.firstOrNull { it.first == config.menuTimeoutSeconds }?.second ?: "Mati"
-                ExposedDropdownMenuBox(expanded = timeoutExpanded, onExpandedChange = { timeoutExpanded = it }) {
-                    OutlinedTextField(
-                        value = timeoutLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Timeout Menu Boot") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = timeoutExpanded) },
-                        modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
-                        singleLine = true
-                    )
-                    ExposedDropdownMenu(expanded = timeoutExpanded, onDismissRequest = { timeoutExpanded = false }) {
-                        TIMEOUT_OPTIONS.forEach { (sec, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    onConfigChange(config.copy(menuTimeoutSeconds = sec))
-                                    timeoutExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                val displayLabel = DISPLAY_MODE_OPTIONS.firstOrNull { it.first == config.displayMode }?.second ?: "GUI (Default)"
-                ExposedDropdownMenuBox(expanded = displayExpanded, onExpandedChange = { displayExpanded = it }) {
-                    OutlinedTextField(
-                        value = displayLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Mode Tampilan") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = displayExpanded) },
-                        modifier = Modifier
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                            .fillMaxWidth(),
-                        singleLine = true
-                    )
-                    ExposedDropdownMenu(expanded = displayExpanded, onDismissRequest = { displayExpanded = false }) {
-                        DISPLAY_MODE_OPTIONS.forEach { (mode, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    onConfigChange(config.copy(displayMode = mode))
-                                    displayExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                ConfigSwitchRow(
-                    title = "Mode TreeView",
-                    subtitle = "Tampilkan ISO per folder (VTOY_TREE_VIEW_MENU_STYLE).",
-                    checked = config.treeViewMode,
-                    onCheckedChange = { onConfigChange(config.copy(treeViewMode = it)) }
-                )
-                ConfigSwitchRow(
-                    title = "Sortir sensitif huruf",
-                    subtitle = "Bedakan huruf besar/kecil saat mengurutkan ISO.",
-                    checked = config.sortCaseSensitive,
-                    onCheckedChange = { onConfigChange(config.copy(sortCaseSensitive = it)) }
-                )
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Preview JSON", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    TextButton(
-                        onClick = { clipboard.setText(AnnotatedString(jsonPreview)) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text("Copy", fontSize = 11.sp)
-                    }
-                }
-
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    SelectionContainer {
-                        Text(
-                            text = jsonPreview.trimEnd(),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (onSaveToUsb != null) {
-                Button(
-                    onClick = {
-                        onSaveToUsb(jsonPreview)
-                        onDismiss()
-                    }
-                ) {
-                    Text("Simpan ke USB")
-                }
-            } else {
-                Button(onClick = { onSave(jsonPreview) }) {
-                    Text("Simpan ke HP")
-                }
-            }
-        },
-        dismissButton = {
-            Row {
-                if (onSaveToUsb != null) {
-                    TextButton(onClick = { onSave(jsonPreview) }) {
-                        Text("Simpan ke HP")
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text("Tutup")
-                }
-            }
-        }
-    )
-}
-
-@Composable
-private fun ConfigSwitchRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
 }

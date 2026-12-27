@@ -101,7 +101,9 @@ import com.rufusdroid.app.engine.PersistencePartitioner
 import com.rufusdroid.app.engine.PersistenceRequest
 import com.rufusdroid.app.engine.SelectedIsoInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
-import com.rufusdroid.app.engine.VentoyConfig
+import com.rufusdroid.app.engine.VentoyHubConfig
+import com.rufusdroid.app.engine.VentoyInstalledTheme
+import com.rufusdroid.app.engine.VentoyThemePreset
 import com.rufusdroid.app.engine.VentoyDiskInfo
 import com.rufusdroid.app.engine.VentoyOperation
 import com.rufusdroid.app.engine.VentoyPersistenceRequest
@@ -168,8 +170,15 @@ fun RufusDroidScreen(
     onFsExportFile: (UsbDriveInfo, UsbPartitionInfo, String, UsbFsEntry, Uri, Boolean) -> Unit,
     onFsSetClipboard: (FsClipboard?) -> Unit,
     onFsPasteClipboard: (UsbDriveInfo, UsbPartitionInfo, FsClipboard, String, Boolean) -> Unit,
-    onSaveVentoyConfigToUsb: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
     onOpenVentoyFolder: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
+    ventoyConfigHubState: VentoyConfigHubUiState,
+    onScanVentoyConfigHub: (UsbDriveInfo, VentoyDiskInfo) -> Unit,
+    onSaveVentoyConfigHub: (UsbDriveInfo, VentoyDiskInfo, VentoyHubConfig) -> Unit,
+    onSaveVentoyRawJson: (UsbDriveInfo, VentoyDiskInfo, String) -> Unit,
+    onInstallVentoyThemePreset: (UsbDriveInfo, VentoyDiskInfo, VentoyThemePreset) -> Unit,
+    onInstallVentoyThemeArchive: (UsbDriveInfo, VentoyDiskInfo, Uri, Boolean) -> Unit,
+    onSetVentoyThemeWallpaper: (UsbDriveInfo, VentoyDiskInfo, VentoyInstalledTheme, Uri) -> Unit,
+    onDeleteVentoyTheme: (UsbDriveInfo, VentoyDiskInfo, VentoyInstalledTheme) -> Unit,
     ventoyPersistState: VentoyPersistenceUiState,
     onScanVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo) -> Unit,
     onCreateVentoyPersistence: (UsbDriveInfo, VentoyDiskInfo, VentoyPersistenceRequest, Boolean) -> Unit,
@@ -192,6 +201,8 @@ fun RufusDroidScreen(
     var activeHelpTopic by remember { mutableStateOf<HelpTopic?>(null) }
     var downloadTarget by remember { mutableStateOf<Pair<UsbPartitionInfo, String>?>(null) }
     var showPersistenceWizard by remember { mutableStateOf(false) }
+    var configHubInitialTab by remember { mutableStateOf<Int?>(null) }
+    var pendingWallpaperTheme by remember { mutableStateOf<VentoyInstalledTheme?>(null) }
     var logExpanded by remember { mutableStateOf(false) }
     val glass = LocalRufusGlass.current
 
@@ -209,7 +220,6 @@ fun RufusDroidScreen(
     val uefiNtfsAvailable = remember(context) { AndroidUefiNtfsProvider(context.assets).loadMeta() != null }
     var formatRequest by remember { mutableStateOf(FormatRequest()) }
     var ventoyRequest by remember { mutableStateOf(VentoyRequest()) }
-    var ventoyConfig by remember { mutableStateOf(VentoyConfig()) }
     var pendingJsonToSave by remember { mutableStateOf<String?>(null) }
 
     var checksumJob by remember { mutableStateOf<Job?>(null) }
@@ -235,6 +245,29 @@ fun RufusDroidScreen(
         val part = fsState.selectedPartition
         if (uri != null && entry != null && drive != null && part != null) {
             onFsExportFile(drive, part, fsState.currentPath, entry, uri, highSpeed)
+        }
+    }
+
+    val pickThemeArchiveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val drive = drives.firstOrNull { it.deviceId == selectedDeviceId }
+        val info = (drive?.let { probeStates[it.deviceId] } as? UsbProbeState.Ready)?.ventoyInfo
+        if (uri != null && drive != null && info != null) {
+            configHubInitialTab = null
+            onInstallVentoyThemeArchive(drive, info, uri, highSpeed)
+        }
+    }
+
+    val pickWallpaperLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val theme = pendingWallpaperTheme
+        pendingWallpaperTheme = null
+        val drive = drives.firstOrNull { it.deviceId == selectedDeviceId }
+        val info = (drive?.let { probeStates[it.deviceId] } as? UsbProbeState.Ready)?.ventoyInfo
+        if (uri != null && theme != null && drive != null && info != null) {
+            onSetVentoyThemeWallpaper(drive, info, theme, uri)
         }
     }
 
@@ -334,7 +367,7 @@ fun RufusDroidScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.4 · Non-Root USB Utility",
+                                "v0.9.5 · Non-Root USB Utility",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -497,11 +530,9 @@ fun RufusDroidScreen(
                     packageMeta = ventoyPackageMeta,
                     diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
                     request = ventoyRequest,
-                    config = ventoyConfig,
                     isBusy = flashState.isActive,
                     canRun = canFormat,
                     onRequestChange = { ventoyRequest = it },
-                    onConfigChange = { ventoyConfig = it },
                     onAction = { op ->
                         ventoyRequest = ventoyRequest.copy(operation = op)
                         val actionType = when (op) {
@@ -511,15 +542,7 @@ fun RufusDroidScreen(
                         }
                         selectedDrive?.let { onRequestAction(it, actionType) }
                     },
-                    onSaveConfigJson = { json ->
-                        pendingJsonToSave = json
-                        createJsonLauncher.launch("ventoy.json")
-                    },
-                    onSaveConfigToUsb = { json ->
-                        val d = selectedDrive
-                        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
-                        if (d != null && info != null) onSaveVentoyConfigToUsb(d, info, json)
-                    },
+                    onOpenConfigHub = { tab -> configHubInitialTab = tab },
                     onOpenVentoyFolder = { path ->
                         val d = selectedDrive
                         val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
@@ -742,6 +765,55 @@ fun RufusDroidScreen(
             Spacer(modifier = Modifier.height(20.dp))
         }
     }
+    }
+
+    LaunchedEffect(configHubInitialTab, fsRefreshVersion) {
+        if (configHubInitialTab != null && !flashState.isActive) {
+            val d = selectedDrive
+            val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+            if (d != null && info != null && NativeBridge.isLoaded) {
+                onScanVentoyConfigHub(d, info)
+            }
+        }
+    }
+
+    configHubInitialTab?.let { initTab ->
+        val d = selectedDrive
+        val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
+        val canUsb = d != null && info != null && NativeBridge.isLoaded
+        VentoyConfigHubDialog(
+            initialTab = initTab,
+            canSaveToUsb = canUsb,
+            state = ventoyConfigHubState,
+            isBusy = flashState.isActive,
+            onRefresh = {
+                if (d != null && info != null) onScanVentoyConfigHub(d, info)
+            },
+            onSaveToPhone = { json ->
+                pendingJsonToSave = json
+                createJsonLauncher.launch("ventoy.json")
+            },
+            onSaveConfigToUsb = { cfg ->
+                if (d != null && info != null) onSaveVentoyConfigHub(d, info, cfg)
+            },
+            onSaveRawJsonToUsb = { raw ->
+                if (d != null && info != null) onSaveVentoyRawJson(d, info, raw)
+            },
+            onInstallThemePreset = { preset ->
+                if (d != null && info != null) onInstallVentoyThemePreset(d, info, preset)
+            },
+            onPickThemeArchive = {
+                pickThemeArchiveLauncher.launch(arrayOf("*/*"))
+            },
+            onPickThemeWallpaper = { theme ->
+                pendingWallpaperTheme = theme
+                pickWallpaperLauncher.launch(arrayOf("image/png", "image/jpeg"))
+            },
+            onDeleteTheme = { theme ->
+                if (d != null && info != null) onDeleteVentoyTheme(d, info, theme)
+            },
+            onDismiss = { configHubInitialTab = null }
+        )
     }
 
     LaunchedEffect(showPersistenceWizard, fsRefreshVersion) {

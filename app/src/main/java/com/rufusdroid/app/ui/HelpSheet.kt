@@ -264,8 +264,16 @@ private fun guideFor(topic: HelpTopic): HelpGuide = when (topic) {
                 "Membuat file citra persistensi ext4 (.dat) di folder /persistence/ dengan preset distro (Ubuntu, Debian/Kali + /persistence.conf, MX Linux, atau kustom) dan otomatis menautkannya ke ISO di /ventoy/ventoy.json tanpa menghapus konfigurasi lain. Memformat menggunakan cache sparse 4 KB sehingga hemat memori HP; pada FAT32 ukuran maksimal 4095 MB."
             ),
             HelpOption(
-                "Konfigurasi / Kelola /ventoy / Buka Partisi ISO",
-                "Konfigurasi membuat ventoy.json dan dapat menyimpannya langsung ke folder /ventoy di USB. Kelola /ventoy dan Buka Partisi ISO langsung membuka folder tersebut di tab File."
+                "Config Hub (Konfigurasi)",
+                "Membaca dan mengedit /ventoy/ventoy.json secara non-destruktif tanpa menghapus tautan persistensi maupun kunci kustom lain. Mencakup tab Kontrol (bypass Win11, remount Linux, timeout, folder pencarian, ISO default, keyboard, TreeView), Menu (alias nama ISO, tip, sembunyikan file, auto-memdisk), dan editor JSON langsung dengan validasi."
+            ),
+            HelpOption(
+                "Theme Manager (GRUB2)",
+                "Mengelola tema boot Ventoy di /ventoy/themes/. Pasang preset ringan bawaan (Sektor Dark, Nordic Slate, Terminal Classic), impor arsip tema GRUB2 (.zip, .tar.gz, .tgz, .tar) dengan deteksi otomatis file theme.txt & font .pf2, atur resolusi gfxmode/mode tampilan, ganti wallpaper (PNG/JPG), atau hapus tema."
+            ),
+            HelpOption(
+                "Kelola /ventoy / Buka Partisi ISO",
+                "Membuka langsung folder /ventoy atau root partisi utama Ventoy di tab File Manager."
             )
         ),
         faqs = listOf(

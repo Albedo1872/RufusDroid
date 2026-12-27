@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,7 +30,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.rufusdroid.app.engine.AndroidVentoyAssetProvider
 import com.rufusdroid.app.engine.Formatters
-import com.rufusdroid.app.engine.ImageSource
+import com.rufusdroid.app.engine.SafImageSource
 import com.rufusdroid.app.engine.PartitionScanner
 import com.rufusdroid.app.engine.VentoyDiskInfo
 import com.rufusdroid.app.engine.UsbFileManager
@@ -37,7 +38,10 @@ import com.rufusdroid.app.engine.UsbFsEntry
 import com.rufusdroid.app.engine.UsbPartitionInfo
 import com.rufusdroid.app.engine.VentoyAssetMeta
 import com.rufusdroid.app.engine.VentoyPersistenceEngine
-import com.rufusdroid.app.engine.VentoyPersistenceJson
+import com.rufusdroid.app.engine.VentoyConfigHubEngine
+import com.rufusdroid.app.engine.VentoyHubConfig
+import com.rufusdroid.app.engine.VentoyInstalledTheme
+import com.rufusdroid.app.engine.VentoyThemePreset
 import com.rufusdroid.app.engine.VentoyPersistenceRequest
 import com.rufusdroid.app.provider.UsbFileProvider
 import com.rufusdroid.app.service.FlashService
@@ -48,6 +52,7 @@ import com.rufusdroid.app.ui.FsClipboard
 import com.rufusdroid.app.ui.FsClipboardMode
 import com.rufusdroid.app.ui.PendingActionType
 import com.rufusdroid.app.ui.RufusDroidScreen
+import com.rufusdroid.app.ui.VentoyConfigHubUiState
 import com.rufusdroid.app.ui.VentoyPersistenceUiState
 import com.rufusdroid.app.usb.UsbDriveInfo
 import com.rufusdroid.app.usb.UsbDriveManager
@@ -71,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private var fsLastDeviceId: Int? = null
     private var fsPendingTarget: Pair<Long, String>? = null // (partStartLba, dirPath)
     private var ventoyPersistState by mutableStateOf(VentoyPersistenceUiState())
+    private var ventoyConfigHubState by mutableStateOf(VentoyConfigHubUiState())
     private var themeModeState by mutableStateOf(ThemeMode.SYSTEM)
 
     private val probeMutex = Mutex()
@@ -287,9 +293,74 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
-                    onSaveVentoyConfigToUsb = { drive, info, json -> runSaveVentoyConfigToUsb(drive, info, json) },
                     onOpenVentoyFolder = { _, info, path ->
                         fsPendingTarget = Pair(info.part1StartLba, path)
+                    },
+                    ventoyConfigHubState = ventoyConfigHubState,
+                    onScanVentoyConfigHub = { drive, info -> runScanVentoyConfigHub(drive, info) },
+                    onSaveVentoyConfigHub = { drive, info, cfg ->
+                        runVentoyConfigHubMutation(drive, info, "Gagal menyimpan ventoy.json ke USB.") { scsi, p1 ->
+                            val saved = VentoyConfigHubEngine.saveStructuredConfig(scsi, p1, cfg, FlashStateHolder::log)
+                            val size = saved.toByteArray(Charsets.UTF_8).size
+                            FlashStateHolder.log("VENTOY: /ventoy/ventoy.json ($size byte) disimpan ke USB (${p1.fsLabel}).")
+                            FlashStateHolder.updateState {
+                                it.copy(
+                                    status = FlashStatus.DONE,
+                                    customFraction = 1f,
+                                    doneSummary = "/ventoy/ventoy.json · $size B",
+                                    message = "ventoy.json tersimpan langsung ke USB!",
+                                    errorMessage = null
+                                )
+                            }
+                        }
+                    },
+                    onSaveVentoyRawJson = { drive, info, raw ->
+                        runVentoyConfigHubMutation(drive, info, "Gagal menyimpan ventoy.json ke USB.") { scsi, p1 ->
+                            val saved = VentoyConfigHubEngine.saveRawJson(scsi, p1, raw, FlashStateHolder::log)
+                            val size = saved.toByteArray(Charsets.UTF_8).size
+                            FlashStateHolder.log("VENTOY: /ventoy/ventoy.json ($size byte) disimpan ke USB (${p1.fsLabel}).")
+                            FlashStateHolder.updateState {
+                                it.copy(
+                                    status = FlashStatus.DONE,
+                                    customFraction = 1f,
+                                    doneSummary = "/ventoy/ventoy.json · $size B",
+                                    message = "ventoy.json tersimpan langsung ke USB!",
+                                    errorMessage = null
+                                )
+                            }
+                        }
+                    },
+                    onInstallVentoyThemePreset = { drive, info, preset ->
+                        runVentoyConfigHubMutation(drive, info, "Gagal memasang preset tema.") { scsi, p1 ->
+                            VentoyConfigHubEngine.installPresetTheme(scsi, p1, preset, activate = true, FlashStateHolder::log)
+                        }
+                    },
+                    onInstallVentoyThemeArchive = { drive, info, uri, highSpeed ->
+                        lifecycleScope.launch {
+                            fsJob?.let { if (it.isActive) it.join() }
+                            val part = VentoyPersistenceEngine.buildFallbackPartition(info)
+                            FlashService.startVentoyInstallTheme(this@MainActivity, drive.deviceId, part, uri, activate = true, highSpeed = highSpeed)
+                        }
+                    },
+                    onSetVentoyThemeWallpaper = { drive, info, theme, uri ->
+                        runVentoyConfigHubMutation(drive, info, "Gagal mengganti wallpaper tema.") { scsi, p1 ->
+                            SafImageSource.open(contentResolver, uri).use { src ->
+                                VentoyConfigHubEngine.setThemeWallpaper(
+                                    device = scsi,
+                                    partition = p1,
+                                    themeDirPath = theme.dirPath,
+                                    themeTxtPath = theme.themeTxtPath,
+                                    imageFileName = src.displayName,
+                                    imageSource = src,
+                                    logger = FlashStateHolder::log
+                                )
+                            }
+                        }
+                    },
+                    onDeleteVentoyTheme = { drive, info, theme ->
+                        runVentoyConfigHubMutation(drive, info, "Gagal menghapus tema '${theme.name}'.") { scsi, p1 ->
+                            VentoyConfigHubEngine.deleteTheme(scsi, p1, theme.dirPath, theme.themeTxtPath, FlashStateHolder::log)
+                        }
                     },
                     ventoyPersistState = ventoyPersistState,
                     onScanVentoyPersistence = { drive, info -> runScanVentoyPersistence(drive, info) },
@@ -824,39 +895,56 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun runSaveVentoyConfigToUsb(drive: UsbDriveInfo, info: VentoyDiskInfo, jsonContent: String) {
+    private fun runScanVentoyConfigHub(drive: UsbDriveInfo, info: VentoyDiskInfo) {
         if (FlashStateHolder.state.value.isActive) return
         fsJob?.cancel()
-        fsState = fsState.copy(isLoading = true, error = null)
+        ventoyConfigHubState = ventoyConfigHubState.copy(isLoading = true, error = null)
         fsJob = lifecycleScope.launch(Dispatchers.IO) {
             probeMutex.withLock {
                 if (FlashStateHolder.state.value.isActive) return@withLock
                 try {
                     driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
                         val p1 = VentoyPersistenceEngine.resolvePartition(scsi, info)
-                        val existing = VentoyPersistenceEngine.readVentoyJson(scsi, p1, FlashStateHolder::log)
-                        val merged = VentoyPersistenceJson.mergeControl(existing, jsonContent)
-                        val bytes = merged.toByteArray(Charsets.UTF_8)
-                        VentoyPersistenceEngine.writeVentoyJson(scsi, p1, merged, FlashStateHolder::log)
-                        FlashStateHolder.log("VENTOY: /ventoy/ventoy.json (${bytes.size} byte) berhasil disimpan langsung ke USB (${p1.fsLabel}).")
-                        FlashStateHolder.updateState {
-                            it.copy(
-                                status = FlashStatus.DONE,
-                                customFraction = 1f,
-                                doneSummary = "/ventoy/ventoy.json · ${bytes.size} B",
-                                message = "ventoy.json tersimpan langsung ke USB!",
-                                errorMessage = null
-                            )
-                        }
-                        FlashStateHolder.notifyFsChanged()
+                        val result = VentoyConfigHubEngine.scan(scsi, p1, FlashStateHolder::log)
+                        ventoyConfigHubState = VentoyConfigHubUiState(isLoading = false, scan = result, error = null)
                     }
-                    fsState = fsState.copy(isLoading = false, error = null)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal menyimpan ventoy.json ke USB."
+                    val msg = e.message ?: "Gagal memindai konfigurasi Ventoy."
                     FlashStateHolder.log("VENTOY ERR: $msg")
-                    fsState = fsState.copy(isLoading = false, error = msg)
+                    ventoyConfigHubState = ventoyConfigHubState.copy(isLoading = false, error = msg)
+                }
+            }
+        }
+    }
+
+    private fun runVentoyConfigHubMutation(
+        drive: UsbDriveInfo,
+        info: VentoyDiskInfo,
+        fallbackErr: String,
+        action: suspend (com.rufusdroid.app.usb.RawBlockDevice, UsbPartitionInfo) -> Unit
+    ) {
+        if (FlashStateHolder.state.value.isActive) return
+        fsJob?.cancel()
+        ventoyConfigHubState = ventoyConfigHubState.copy(isLoading = true, error = null)
+        fsJob = lifecycleScope.launch(Dispatchers.IO) {
+            probeMutex.withLock {
+                if (FlashStateHolder.state.value.isActive) return@withLock
+                try {
+                    driveManager.openBotDevice(drive.device, quietFsUsbLogger, highSpeedMode = false).use { scsi ->
+                        val p1 = VentoyPersistenceEngine.resolvePartition(scsi, info)
+                        action(scsi, p1)
+                        val result = VentoyConfigHubEngine.scan(scsi, p1, FlashStateHolder::log)
+                        ventoyConfigHubState = VentoyConfigHubUiState(isLoading = false, scan = result, error = null)
+                    }
+                    FlashStateHolder.notifyFsChanged()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: fallbackErr
+                    FlashStateHolder.log("VENTOY ERR: $msg")
+                    ventoyConfigHubState = ventoyConfigHubState.copy(isLoading = false, error = msg)
                 }
             }
         }
