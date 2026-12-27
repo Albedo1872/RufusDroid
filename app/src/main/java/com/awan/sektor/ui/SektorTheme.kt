@@ -94,6 +94,11 @@ enum class ThemeMode(val label: String) {
     DARK("Gelap")
 }
 
+enum class UiLayoutMode(val label: String, val subtitle: String) {
+    STUDIO("Studio", "Workbench terpadu dengan tab geser"),
+    GRID("Grid Launcher", "Kartu tugas terpisah & fokus per fitur")
+}
+
 @Immutable
 data class SektorGlassPalette(
     val backdropTop: Color,
@@ -797,4 +802,168 @@ fun HelpCircleIcon(
             center = Offset(cx, cy + r * 0.39f)
         )
     }
+}
+
+
+enum class SektorTaskThumbnail(val label: String) {
+    ISO_DD("Flash ISO / DD"),
+    WINDOWS_ISO("Windows UEFI:NTFS"),
+    VENTOY("Ventoy Multiboot"),
+    FORMAT("Format Drive"),
+    FILE_MANAGER("File Manager"),
+    DOWNLOAD_USB("Unduh ISO ke USB")
+}
+
+@Composable
+fun SektorTaskThumbnailCard(
+    task: SektorTaskThumbnail,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val glass = LocalSektorGlass.current
+    val surfaceTop = glass.innerSurfaceSelected
+    val surfaceBottom = glass.innerSurface
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(78.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+            .drawWithCache {
+                val bg = Brush.linearGradient(
+                    colors = listOf(surfaceTop, surfaceBottom),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, size.height)
+                )
+                val glow = Brush.radialGradient(
+                    colors = listOf(accent.copy(alpha = 0.26f), Color.Transparent),
+                    center = Offset(size.width * 0.82f, size.height * 0.25f),
+                    radius = size.maxDimension * 0.65f
+                )
+                onDrawBehind {
+                    drawRect(brush = bg)
+                    drawRect(brush = glow)
+
+                    val w = size.width
+                    val h = size.height
+                    when (task) {
+                        SektorTaskThumbnail.ISO_DD -> {
+                            drawRoundRect(
+                                color = accent.copy(alpha = 0.16f),
+                                topLeft = Offset(w * 0.12f, h * 0.24f),
+                                size = Size(w * 0.48f, h * 0.52f),
+                                cornerRadius = CornerRadius(10f, 10f)
+                            )
+                            drawCircle(
+                                color = accent,
+                                radius = h * 0.15f,
+                                center = Offset(w * 0.28f, h * 0.50f),
+                                style = Stroke(width = 3f)
+                            )
+                            val bolt = Path().apply {
+                                moveTo(w * 0.74f, h * 0.22f)
+                                lineTo(w * 0.62f, h * 0.54f)
+                                lineTo(w * 0.73f, h * 0.54f)
+                                lineTo(w * 0.67f, h * 0.78f)
+                                lineTo(w * 0.84f, h * 0.45f)
+                                lineTo(w * 0.73f, h * 0.45f)
+                                close()
+                            }
+                            drawPath(bolt, color = accent)
+                        }
+                        SektorTaskThumbnail.WINDOWS_ISO -> {
+                            val gap = 5f
+                            val left = w * 0.16f
+                            val top = h * 0.22f
+                            val totalW = w * 0.68f
+                            val totalH = h * 0.56f
+                            val cw = (totalW - gap) * 0.46f
+                            val ch = (totalH - gap) * 0.5f
+                            drawRoundRect(accent, Offset(left, top), Size(cw, ch), CornerRadius(4f, 4f))
+                            drawRoundRect(accent.copy(alpha = 0.82f), Offset(left + cw + gap, top), Size(totalW - cw - gap, ch), CornerRadius(4f, 4f))
+                            drawRoundRect(accent.copy(alpha = 0.82f), Offset(left, top + ch + gap), Size(cw, ch), CornerRadius(4f, 4f))
+                            drawRoundRect(accent.copy(alpha = 0.62f), Offset(left + cw + gap, top + ch + gap), Size(totalW - cw - gap, ch), CornerRadius(4f, 4f))
+                        }
+                        SektorTaskThumbnail.VENTOY -> {
+                            for (i in 0..2) {
+                                val y = h * (0.20f + i * 0.22f)
+                                val alpha = if (i == 0) 0.95f else if (i == 1) 0.55f else 0.30f
+                                drawRoundRect(
+                                    color = accent.copy(alpha = alpha),
+                                    topLeft = Offset(w * 0.16f, y),
+                                    size = Size(w * (0.68f - i * 0.08f), h * 0.15f),
+                                    cornerRadius = CornerRadius(6f, 6f)
+                                )
+                            }
+                        }
+                        SektorTaskThumbnail.FORMAT -> {
+                            val cols = 4
+                            val rows = 2
+                            val padX = w * 0.16f
+                            val padY = h * 0.24f
+                            val cellW = (w - padX * 2) / cols
+                            val cellH = (h - padY * 2) / rows
+                            for (r in 0 until rows) {
+                                for (c in 0 until cols) {
+                                    val a = if ((r + c) % 2 == 0) 0.85f else 0.32f
+                                    drawRoundRect(
+                                        color = accent.copy(alpha = a),
+                                        topLeft = Offset(padX + c * cellW + 3f, padY + r * cellH + 3f),
+                                        size = Size((cellW - 6f).coerceAtLeast(4f), (cellH - 6f).coerceAtLeast(4f)),
+                                        cornerRadius = CornerRadius(5f, 5f)
+                                    )
+                                }
+                            }
+                        }
+                        SektorTaskThumbnail.FILE_MANAGER -> {
+                            val tab = Path().apply {
+                                moveTo(w * 0.18f, h * 0.26f)
+                                lineTo(w * 0.42f, h * 0.26f)
+                                lineTo(w * 0.49f, h * 0.35f)
+                                lineTo(w * 0.82f, h * 0.35f)
+                                lineTo(w * 0.82f, h * 0.76f)
+                                lineTo(w * 0.18f, h * 0.76f)
+                                close()
+                            }
+                            drawPath(tab, color = accent.copy(alpha = 0.24f))
+                            drawPath(tab, color = accent, style = Stroke(width = 2.6f))
+                        }
+                        SektorTaskThumbnail.DOWNLOAD_USB -> {
+                            drawCircle(
+                                color = accent.copy(alpha = 0.22f),
+                                radius = h * 0.24f,
+                                center = Offset(w * 0.38f, h * 0.50f)
+                            )
+                            drawLine(
+                                color = accent,
+                                start = Offset(w * 0.38f, h * 0.24f),
+                                end = Offset(w * 0.38f, h * 0.68f),
+                                strokeWidth = 4f,
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = accent,
+                                start = Offset(w * 0.26f, h * 0.54f),
+                                end = Offset(w * 0.38f, h * 0.68f),
+                                strokeWidth = 4f,
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(
+                                color = accent,
+                                start = Offset(w * 0.50f, h * 0.54f),
+                                end = Offset(w * 0.38f, h * 0.68f),
+                                strokeWidth = 4f,
+                                cap = StrokeCap.Round
+                            )
+                            drawRoundRect(
+                                color = accent,
+                                topLeft = Offset(w * 0.64f, h * 0.32f),
+                                size = Size(w * 0.20f, h * 0.38f),
+                                cornerRadius = CornerRadius(6f, 6f)
+                            )
+                        }
+                    }
+                }
+            }
+    )
 }
