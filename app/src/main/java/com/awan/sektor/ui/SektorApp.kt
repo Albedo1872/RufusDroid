@@ -574,7 +574,7 @@ fun SektorScreen(
             }
 
 
-            val renderIsoDdTab: @Composable () -> Unit = {
+            val renderIsoDdTab: @Composable () -> Unit = @Composable {
                 IsoDdTab(
                 bootSelection = bootSelection,
                 selectedIso = selectedIso,
@@ -631,7 +631,7 @@ fun SektorScreen(
                 )
             }
 
-            val renderVentoyTab: @Composable () -> Unit = {
+            val renderVentoyTab: @Composable () -> Unit = @Composable {
                 VentoyTab(
                 packageMeta = ventoyPackageMeta,
                 diskInfo = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo,
@@ -688,7 +688,7 @@ fun SektorScreen(
                 )
             }
 
-            val renderFormatTab: @Composable () -> Unit = {
+            val renderFormatTab: @Composable () -> Unit = @Composable {
                 FormatTab(
                 request = formatRequest,
                 isBusy = flashState.isActive,
@@ -699,7 +699,7 @@ fun SektorScreen(
                 )
             }
 
-            val renderFileManagerTab: @Composable () -> Unit = {
+            val renderFileManagerTab: @Composable () -> Unit = @Composable {
                 FileManagerTab(
                 hasReadyDrive = selectedDrive != null && selectedProbe is UsbProbeState.Ready && selectedDrive.hasPermission,
                 isServiceBusy = flashState.isActive,
