@@ -1,4 +1,4 @@
-name: Build & Test RufusDroid
+name: Build & Test Sektor
 
 on:
   push:
@@ -121,11 +121,11 @@ jobs:
                 echo "=== $f (first 200 lines) ==="
                 head -n 200 "$f"
                 if command -v addr2line >/dev/null 2>&1; then
-                  echo "=== addr2line (librufusdroid_native.so) ==="
+                  echo "=== addr2line (libsektor_native.so) ==="
                   grep -oE 'librufusdroid_native\.so\+0x[0-9a-fA-F]+' "$f" | sort -u | while read -r hit; do
                     off="${hit#*+}"
                     echo -n "$hit -> "
-                    addr2line -f -i -e "${RUFUS_HOST_NATIVE_DIR}/librufusdroid_native.so" "$off" | tr '\n' ' '
+                    addr2line -f -i -e "${RUFUS_HOST_NATIVE_DIR}/libsektor_native.so" "$off" | tr '\n' ' '
                     echo
                   done
                 fi
@@ -146,7 +146,7 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: rufusdroid-debug-apk
+          name: sektor-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 

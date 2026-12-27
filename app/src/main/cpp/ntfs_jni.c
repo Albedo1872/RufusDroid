@@ -69,7 +69,7 @@ static int rufus_ntfs_log_handler(
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeGetNtfs3gVersion(
+Java_com_awan_sektor_engine_NativeBridge_nativeGetNtfs3gVersion(
     JNIEnv *env,
     jclass clazz
 ) {
@@ -82,7 +82,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeGetNtfs3gVersion(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
+Java_com_awan_sektor_engine_NativeBridge_nativeFormatNtfs(
     JNIEnv *env,
     jclass clazz,
     jint blockSize,
@@ -150,7 +150,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatNtfs(
     rufus_block_set_active(&g_ctx);
     rufus_block_progress(&g_ctx, 0.03f, "Menjalankan mkntfs (ntfs-3g)...");
 
-    /* Configure ntfs-3g logging to route into RufusDroid Live Log */
+    /* Configure ntfs-3g logging to route into Sektor Live Log */
     ntfs_log_set_handler(rufus_ntfs_log_handler);
     ntfs_log_clear_levels(0xFFFFFFFFU);
     ntfs_log_set_levels(

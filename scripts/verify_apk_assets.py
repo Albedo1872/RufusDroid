@@ -83,7 +83,7 @@ def main():
         print(f"  OK gzip: {uefi_gz_entry} ({uinfo.file_size}B -> {len(udec)}B)", flush=True)
 
         # Verify native JNI library for arm64-v8a
-        so_entry = "lib/arm64-v8a/librufusdroid_native.so"
+        so_entry = "lib/arm64-v8a/libsektor_native.so"
         assert so_entry in zf.namelist(), f"Missing native library inside APK: {so_entry}"
         so_head = zf.read(so_entry)[:20]
         assert so_head[:4] == b"\x7fELF", f"{so_entry} is not an ELF binary"

@@ -130,7 +130,7 @@ static errcode_t ext2_io_flush(io_channel channel) {
 
 struct struct_io_manager rufus_ext2_io_manager = {
     .magic       = EXT2_ET_MAGIC_IO_MANAGER,
-    .name        = "RufusDroid JNI I/O Manager",
+    .name        = "Sektor JNI I/O Manager",
     .open        = ext2_io_open,
     .close       = ext2_io_close,
     .set_blksize = ext2_io_set_blksize,
@@ -195,7 +195,7 @@ static errcode_t write_initial_file(
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeGetE2fsprogsVersion(
+Java_com_awan_sektor_engine_NativeBridge_nativeGetE2fsprogsVersion(
     JNIEnv *env,
     jclass clazz
 ) {
@@ -206,7 +206,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeGetE2fsprogsVersion(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFormatExt4(
+Java_com_awan_sektor_engine_NativeBridge_nativeFormatExt4(
     JNIEnv *env,
     jclass clazz,
     jint blockSize,

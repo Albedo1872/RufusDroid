@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(rufusdroid_native C)
+project(sektor_native C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -53,7 +53,7 @@ set(MKNTFS_SOURCES
     "${PREBUILT_PATCHED_DIR}/utils.c"
 )
 
-add_library(rufusdroid_native SHARED
+add_library(sektor_native SHARED
     rufus_block_io.c
     ntfs_jni.c
     ext4_jni.c
@@ -67,7 +67,7 @@ add_library(rufusdroid_native SHARED
     ${MKNTFS_SOURCES}
 )
 
-target_include_directories(rufusdroid_native PRIVATE
+target_include_directories(sektor_native PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${PREBUILT_ABI_DIR}/include"
     "${PREBUILT_SRC_DIR}/include/ntfs-3g"
@@ -76,7 +76,7 @@ target_include_directories(rufusdroid_native PRIVATE
     "${FATFS_DIR}"
 )
 
-target_compile_definitions(rufusdroid_native PRIVATE
+target_compile_definitions(sektor_native PRIVATE
     HAVE_CONFIG_H
     _FILE_OFFSET_BITS=64
 )
@@ -105,9 +105,9 @@ set_source_files_properties(
 find_library(log-lib log)
 
 # Support 16 KB page sizes on Android 15+ arm64 devices
-target_link_options(rufusdroid_native PRIVATE "-Wl,-z,max-page-size=16384")
+target_link_options(sektor_native PRIVATE "-Wl,-z,max-page-size=16384")
 
-target_link_libraries(rufusdroid_native
+target_link_libraries(sektor_native
     ntfs3g_static
     ext2fs_static
     com_err_static

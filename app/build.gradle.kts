@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.rufusdroid.app"
+    namespace = "com.awan.sektor"
     compileSdk = 35
 
     val envNdkVersion = System.getenv("ANDROID_NDK_VERSION")
@@ -14,11 +14,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.rufusdroid.app"
+        applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.9.5-phase4f"
+        versionCode = 16
+        versionName = "0.9.6-sektor"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

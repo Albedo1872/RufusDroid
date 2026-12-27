@@ -86,7 +86,7 @@ static void jni_progress_cb(void *user, uint64_t done_bytes) {
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsList(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsList(
     JNIEnv *env,
     jclass clazz,
     jint fsType,
@@ -163,7 +163,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsList(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsMkdir(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsMkdir(
     JNIEnv *env,
     jclass clazz,
     jint fsType,
@@ -206,7 +206,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsMkdir(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsDelete(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsDelete(
     JNIEnv *env,
     jclass clazz,
     jint fsType,
@@ -249,7 +249,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsDelete(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsImportFile(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsImportFile(
     JNIEnv *env,
     jclass clazz,
     jint fsType,
@@ -322,7 +322,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsImportFile(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsExportFile(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsExportFile(
     JNIEnv *env,
     jclass clazz,
     jint fsType,
@@ -395,7 +395,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsExportFile(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsRename(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsRename(
     JNIEnv *env,
     jclass clazz,
     jint fsType,
@@ -442,7 +442,7 @@ Java_com_rufusdroid_app_engine_NativeBridge_nativeFsRename(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeFsCopyFile(
+Java_com_awan_sektor_engine_NativeBridge_nativeFsCopyFile(
     JNIEnv *env,
     jclass clazz,
     jint fsType,

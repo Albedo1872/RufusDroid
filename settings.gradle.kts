@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "RufusDroid"
+rootProject.name = "Sektor"
 include(":app")

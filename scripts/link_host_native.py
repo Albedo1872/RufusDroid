@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Compile all RufusDroid JNI C sources and link the combined host
-librufusdroid_native.so (ntfs-3g + e2fsprogs + native UDF/ISO9660 + winiso_jni)
+Compile all Sektor JNI C sources and link the combined host
+libsektor_native.so (ntfs-3g + e2fsprogs + native UDF/ISO9660 + winiso_jni)
 for JVM unit tests, without altering build_ntfs3g.py or build_e2fsprogs.py
 so both GitHub Actions caches stay warm.
 """
@@ -26,7 +26,7 @@ MKNTFS_FILES = ["mkntfs.c", "attrdef.c", "boot.c", "sd.c", "utils.c"]
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", required=True, help="Output directory for librufusdroid_native.so")
+    parser.add_argument("--out", required=True, help="Output directory for libsektor_native.so")
     args = parser.parse_args()
 
     java_home = os.environ.get("JAVA_HOME")
@@ -72,7 +72,7 @@ def main():
 
     out_dir = os.path.abspath(args.out)
     os.makedirs(out_dir, exist_ok=True)
-    so_path = os.path.join(out_dir, "librufusdroid_native.so")
+    so_path = os.path.join(out_dir, "libsektor_native.so")
 
     cmd = (
         [

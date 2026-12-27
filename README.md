@@ -1,4 +1,4 @@
-# RufusDroid (MVP 1)
+# Sektor
 
 Non-root Android USB image flasher (**DD Mode**) built with Kotlin, Jetpack Compose (Material 3), and a pure-Kotlin SCSI over USB Bulk-Only Transport (BOT) driver.
 
@@ -13,8 +13,8 @@ Non-root Android USB image flasher (**DD Mode**) built with Kotlin, Jetpack Comp
 
 ## Cara Build APK (Tanpa Android Studio)
 1. Ekstrak ZIP ini lalu *push* ke repositori GitHub baru.
-2. Buka tab **Actions** → workflow **Build & Test RufusDroid** akan otomatis menjalankan unit test dan meng-compile `app-debug.apk`.
-3. Unduh artifact `rufusdroid-debug-apk` dan install di HP.
+2. Buka tab **Actions** → workflow **Build & Test Sektor** akan otomatis menjalankan unit test dan meng-compile `app-debug.apk`.
+3. Unduh artifact `sektor-debug-apk` dan install di HP.
 
 ## Cara Build Lokal (Antigravity / Laptop / Termux)
 Pastikan JDK 17 dan Android SDK sudah terpasang, lalu jalankan:

@@ -349,7 +349,7 @@ static int jni_ntfs_on_file_end(void *user, void *file_ctx, bool ok) {
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rufusdroid_app_engine_NativeBridge_nativeExtractIsoToNtfs(
+Java_com_awan_sektor_engine_NativeBridge_nativeExtractIsoToNtfs(
     JNIEnv *env,
     jclass clazz,
     jint blockSize,
