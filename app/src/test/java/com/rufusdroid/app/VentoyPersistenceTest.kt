@@ -147,10 +147,10 @@ class VentoyPersistenceTest {
             img.writeSectors(2L, 1, sb)
             assertEquals(1, img.allocatedPageCount)
 
-            // Write 1 full 4 KB page at LBA 1000 (500 KB)
+            // Write 1 full 4 KB page at LBA 1001 (unaligned across 2 pages)
             val block = ByteArray(4096) { i -> ((i * 13 + 5) and 0xFF).toByte() }
-            img.writeSectors(1000L, 8, block)
-            assertEquals(3, img.allocatedPageCount) // 500 KB is not 4 KB aligned -> spans 2 pages
+            img.writeSectors(1001L, 8, block)
+            assertEquals(3, img.allocatedPageCount) // LBA 1001 is not 4 KB aligned -> spans 2 pages
 
             // Backing file is tiny compared to 8 MiB logical size
             assertTrue("Expected compact backing file, got ${img.backingFileBytes}", img.backingFileBytes <= 32_768L)
@@ -161,7 +161,7 @@ class VentoyPersistenceTest {
             assertArrayEquals(sb, readSb)
 
             val readBlock = ByteArray(4096)
-            img.readSectors(1000L, 8, readBlock)
+            img.readSectors(1001L, 8, readBlock)
             assertArrayEquals(block, readBlock)
 
             // Unwritten middle sector is all zeros
