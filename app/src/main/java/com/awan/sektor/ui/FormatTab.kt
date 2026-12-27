@@ -74,7 +74,7 @@ fun FormatTab(
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Format & Wipe Drive USB", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text("Format USB", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 FormatOperation.entries.forEachIndexed { index, op ->
@@ -91,7 +91,7 @@ fun FormatTab(
 
             if (request.operation == FormatOperation.WIPE_ONLY) {
                 Text(
-                    "Menghapus tabel partisi MBR/GPT (1 MB awal & akhir).",
+                    "Hapus tabel partisi (1 MB awal & akhir).",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -105,7 +105,7 @@ fun FormatTab(
                     value = request.volumeLabel,
                     onValueChange = { onRequestChange(request.copy(volumeLabel = it.take(maxLabelLen))) },
                     enabled = !isBusy,
-                    label = { Text("Label Volume (maks. $maxLabelLen karakter)") },
+                    label = { Text("Label volume") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -250,7 +250,7 @@ fun FormatTab(
                         enabled = !isBusy
                     )
                     Text(
-                        "Sejajarkan partisi 4K (offset 1 MB)",
+                        "Sejajarkan 4K",
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -265,7 +265,7 @@ fun FormatTab(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Batalkan Proses")
+                    Text("Batalkan")
                 }
             } else {
                 Button(

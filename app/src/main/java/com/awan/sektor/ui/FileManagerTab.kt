@@ -143,7 +143,7 @@ fun FileManagerTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "File Manager USB",
+                        "Kelola File",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
@@ -159,19 +159,19 @@ fun FileManagerTab(
 
                 if (!NativeBridge.isLoaded) {
                     Text(
-                        "Engine native tidak tersedia — File Manager dinonaktifkan.",
+                        "Kelola file tidak tersedia di build ini.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 } else if (!hasReadyDrive) {
                     Text(
-                        "Colok drive USB OTG dan berikan izin akses terlebih dahulu.",
+                        "Hubungkan USB dan berikan izin akses.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else if (state.partitions.isEmpty() && !state.isLoading) {
                     Text(
-                        state.error ?: "Belum ada partisi dimuat. Tekan tombol di bawah untuk memindai drive.",
+                        state.error ?: "Belum ada partisi. Tekan pindai.",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -229,7 +229,7 @@ fun FileManagerTab(
                             val lblPart = state.volumeLabel.takeIf { it.isNotBlank() }?.let { "Label: $it · " } ?: ""
                             Text(
                                 "${lblPart}Terpakai ${Formatters.formatBytes(used)} / ${Formatters.formatBytes(state.totalBytes)} (Bebas ${Formatters.formatBytes(state.freeBytes)})",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

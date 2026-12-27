@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.material3.FilledTonalButton
 import kotlin.math.abs
 import kotlinx.coroutines.flow.map
 import androidx.compose.ui.layout.onSizeChanged
@@ -422,7 +423,7 @@ fun SektorScreen(
         AlertDialog(
             onDismissRequest = { showExitDialog = false },
             title = { Text("Keluar dari Sektor?") },
-            text = { Text("Pilih keluar atau tetap tinggal di aplikasi.") },
+            text = { Text("Yakin ingin keluar?") },
             confirmButton = {
                 TextButton(onClick = {
                     showExitDialog = false
@@ -441,6 +442,7 @@ fun SektorScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -462,7 +464,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.11 · USB OTG",
+                                "v0.9.12 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -486,7 +488,7 @@ fun SektorScreen(
                         ) {
                             ThemeMode.entries.forEach { mode ->
                                 DropdownMenuItem(
-                                    text = { Text("Tema: ${mode.label}") },
+                                    text = { Text(mode.label) },
                                     leadingIcon = {
                                         ThemeModeIcon(
                                             mode = mode,
@@ -566,7 +568,7 @@ fun SektorScreen(
 
             if (effectiveLayoutMode == UiLayoutMode.STUDIO) {
                 // Floating Glass Capsule Tab Selector
-                val tabTitles = remember { listOf("ISO / DD", "Ventoy", "Format", "File") }
+                val tabTitles = remember { listOf("ISO", "Ventoy", "Format", "File") }
                 val currentTab by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
                 GlassSegmentedTabs(
                     titles = tabTitles,
@@ -1031,7 +1033,15 @@ FileManagerTab(
 
 
             // Progress Card
-            LiveProgressCard(onCancel = onCancelOperation)
+            val ejectableDrive = selectedDrive?.takeIf {
+                !isBusy && it.isBotSupported && it.hasPermission && selectedProbe is UsbProbeState.Ready
+            }
+            LiveProgressCard(
+                onCancel = onCancelOperation,
+                canEject = ejectableDrive != null,
+                isEjected = selectedProbe is UsbProbeState.Ejected,
+                onEject = ejectableDrive?.let { d -> { onEjectDrive(d) } }
+            )
 
             // Collapsible Live Log Viewer
             LiveLogCard(expanded = logExpanded, onExpandedChange = { logExpanded = it })
@@ -1131,9 +1141,15 @@ FileManagerTab(
     downloadTarget?.let { (part, dirPath) ->
         val drive = selectedDrive
         if (drive != null && !isBusy) {
+            val targetFreeBytes = when {
+                fsState.selectedPartition?.startLba == part.startLba && fsState.totalBytes > 0L -> fsState.freeBytes
+                ventoyPersistState.scan?.partition?.startLba == part.startLba -> ventoyPersistState.scan?.freeBytes
+                else -> null
+            }
             DownloadToUsbDialog(
                 partition = part,
                 destDirPath = dirPath,
+                freeBytes = targetFreeBytes,
                 onStartDownload = { req ->
                     downloadTarget = null
                     onFsDownloadFile(drive, part, dirPath, req, highSpeed)
@@ -1161,7 +1177,7 @@ FileManagerTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "Utilitas USB OTG non-root (GPLv3) tanpa iklan.",
+                        "Utilitas USB OTG (GPLv3).",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = glass.divider)
@@ -1412,18 +1428,18 @@ private fun UsbDeviceCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Perangkat USB OTG",
+                    "Perangkat USB",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
-                IconButton(onClick = onRefresh, enabled = !isBusy) {
+                IconButton(onClick = onRefresh, enabled = !isBusy, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh USB")
                 }
             }
 
             if (drives.isEmpty()) {
                 Text(
-                    "Tidak ada perangkat terhubung. Colokkan flashdisk atau card reader USB OTG.",
+                    "Belum ada USB terhubung.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1448,6 +1464,7 @@ private fun UsbDeviceCard(
                             .clickable(enabled = !isBusy) { onSelectDevice(drive.deviceId) },
                         shape = RoundedCornerShape(14.dp),
                         color = bgColor,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(
                             width = if (isSelected) 1.5.dp else 1.dp,
                             color = borderColor
@@ -1501,7 +1518,7 @@ private fun UsbDeviceCard(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "BOT siap · Izinkan USB untuk cek ukuran",
+                                            "Perlu izin akses USB",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.weight(1f)
@@ -1539,7 +1556,7 @@ private fun UsbDeviceCard(
                                 probe is UsbProbeState.Ready -> {
                                     Text(
                                         "${Formatters.formatDriveCapacity(probe.capacityBytes)} · ${probe.blockSize} B/sektor",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -1615,9 +1632,20 @@ private fun logLineColor(line: String, glass: SektorGlassPalette): Color {
 }
 
 @Composable
-private fun LiveProgressCard(onCancel: () -> Unit) {
+private fun LiveProgressCard(
+    onCancel: () -> Unit,
+    canEject: Boolean = false,
+    isEjected: Boolean = false,
+    onEject: (() -> Unit)? = null
+) {
     val flashState by FlashStateHolder.state.collectAsStateWithLifecycle()
-    ProgressCard(flashState = flashState, onCancel = onCancel)
+    ProgressCard(
+        flashState = flashState,
+        onCancel = onCancel,
+        canEject = canEject,
+        isEjected = isEjected,
+        onEject = onEject
+    )
 }
 
 @Composable
@@ -1758,7 +1786,13 @@ private fun LiveLogCard(
 }
 
 @Composable
-private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
+private fun ProgressCard(
+    flashState: FlashUiState,
+    onCancel: () -> Unit,
+    canEject: Boolean = false,
+    isEjected: Boolean = false,
+    onEject: (() -> Unit)? = null
+) {
     val glass = LocalSektorGlass.current
     val (icon, iconTint) = when (flashState.status) {
         FlashStatus.DONE -> Icons.Default.CheckCircle to glass.statusSuccess
@@ -1817,18 +1851,45 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                     }
                     Text(
                         text = "100% · $summary",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (canEject && onEject != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Aman dicabut setelah dikeluarkan.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilledTonalButton(
+                                onClick = onEject,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                modifier = Modifier.height(32.dp)
+                            ) {
+                                Text("Keluarkan", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    } else if (isEjected) {
+                        Text(
+                            text = "Drive sudah dikeluarkan. Aman dicabut.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = glass.statusSuccess
+                        )
+                    }
                 }
                 FlashStatus.FORMATTING, FlashStatus.VENTOY -> {
                     val pct = (flashState.progressFraction * 100f).toInt()
                     Text(
                         text = "$pct%",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1838,7 +1899,7 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                     if (total > 0L) {
                         Text(
                             text = "100% · ${Formatters.formatBytes(total)} · sync...",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1859,7 +1920,7 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                                 flashState.speedMBps,
                                 Formatters.formatEta(flashState.etaSeconds)
                             ),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -1873,7 +1934,7 @@ private fun ProgressCard(flashState: FlashUiState, onCancel: () -> Unit) {
                                 Formatters.formatBytes(flashState.bytesProcessed),
                                 flashState.speedMBps
                             ),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             fontFamily = FontFamily.Monospace,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

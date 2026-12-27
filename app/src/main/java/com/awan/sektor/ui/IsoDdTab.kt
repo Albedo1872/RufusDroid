@@ -102,7 +102,7 @@ fun IsoDdTab(
         // Boot Selection & ISO Picker
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Pembakar ISO / DD Mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("Pasang ISO", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
                 ExposedDropdownMenuBox(
                     expanded = bootExpanded,
@@ -177,7 +177,7 @@ fun IsoDdTab(
                                 tint = MaterialTheme.colorScheme.error
                             )
                             Text(
-                                "File ini tampak seperti ISO Windows/UDF non-hybrid. DD Mode tidak bisa mem-boot ISO Windows standar.",
+                                "Terdeteksi ISO Windows. Gunakan mode Windows agar bisa boot.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f)
@@ -270,7 +270,7 @@ fun IsoDdTab(
                                 if (!NativeBridge.isLoaded) {
                                     "Engine ext4 native tidak tersedia."
                                 } else if (selectedProbe !is UsbProbeState.Ready) {
-                                    "Colok dan deteksi drive USB terlebih dahulu untuk menghitung sisa ruang."
+                                    "Hubungkan USB untuk cek sisa ruang."
                                 } else if (maxPersistBytes < minPersistBytes) {
                                     "Sisa ruang di drive tidak cukup untuk partisi persisten."
                                 } else {
@@ -384,7 +384,7 @@ fun IsoDdTab(
                                 value = persistence.customLabel,
                                 onValueChange = { onPersistenceChange(persistence.copy(customLabel = it.take(16))) },
                                 enabled = !isBusy,
-                                label = { Text("Label Volume ext4 (maks. 16 karakter)") },
+                                label = { Text("Label volume") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -413,7 +413,7 @@ fun IsoDdTab(
                         value = windowsRequest.volumeLabel,
                         onValueChange = { onWindowsRequestChange(windowsRequest.copy(volumeLabel = it.take(32))) },
                         enabled = !isBusy,
-                        label = { Text("Label Volume NTFS (maks. 32 karakter)") },
+                        label = { Text("Label volume") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -459,25 +459,25 @@ fun IsoDdTab(
                     WinOptionCheckbox(
                         checked = windowsRequest.bypassTpmRamSecureBoot,
                         enabled = !isBusy,
-                        label = "Hapus syarat 4 GB+ RAM, Secure Boot & TPM 2.0",
+                        label = "Lewati syarat RAM, TPM & Secure Boot",
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(bypassTpmRamSecureBoot = it)) }
                     )
                     WinOptionCheckbox(
                         checked = windowsRequest.bypassOnlineAccount,
                         enabled = !isBusy,
-                        label = "Lewati wajib akun Microsoft (BypassNRO)",
+                        label = "Lewati akun Microsoft",
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(bypassOnlineAccount = it)) }
                     )
                     WinOptionCheckbox(
                         checked = windowsRequest.disableBitLocker,
                         enabled = !isBusy,
-                        label = "Nonaktifkan enkripsi otomatis BitLocker",
+                        label = "Matikan enkripsi BitLocker",
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(disableBitLocker = it)) }
                     )
                     WinOptionCheckbox(
                         checked = windowsRequest.disableDataCollection,
                         enabled = !isBusy,
-                        label = "Nonaktifkan pengumpulan data / telemetri",
+                        label = "Matikan telemetri",
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(disableDataCollection = it)) }
                     )
 
@@ -485,14 +485,14 @@ fun IsoDdTab(
                         value = windowsRequest.localUsername,
                         onValueChange = { onWindowsRequestChange(windowsRequest.copy(localUsername = it.take(20))) },
                         enabled = !isBusy,
-                        label = { Text("Buat akun lokal (opsional, kosongkan jika tidak)") },
+                        label = { Text("Nama akun lokal (opsional)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     if (!NativeBridge.isLoaded) {
                         Text(
-                            "Engine native tidak tersedia — mode ISO Windows dinonaktifkan.",
+                            "Mode Windows tidak tersedia di build ini.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -511,7 +511,7 @@ fun IsoDdTab(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (bootSelection == BootSelection.DISK_OR_ISO) {
-                    Text("Verifikasi Setelah Tulis", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text("Verifikasi", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         VerifyMode.entries.forEachIndexed { index, mode ->
                             SegmentedButton(
@@ -532,7 +532,7 @@ fun IsoDdTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Mode kecepatan-tinggi (256 KB)",
+                        "Mode cepat",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
@@ -553,7 +553,7 @@ fun IsoDdTab(
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Batalkan Proses")
+                        Text("Batalkan")
                     }
                 } else {
                     if (bootSelection == BootSelection.WINDOWS_ISO) {
@@ -564,7 +564,7 @@ fun IsoDdTab(
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Buat USB Windows (NTFS + UEFI)")
+                            Text("Buat USB Windows")
                         }
                     } else {
                         Button(
@@ -574,7 +574,7 @@ fun IsoDdTab(
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Flash ke USB (DD Mode)")
+                            Text("Mulai Pasang")
                         }
                     }
                 }

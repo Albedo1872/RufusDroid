@@ -4,9 +4,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,45 +38,45 @@ enum class GridTaskDestination(
     val openDownloadDirectly: Boolean = false
 ) {
     ISO_DD(
-        title = "Flash ISO / DD",
-        subtitle = "Tulis ISO & cek SHA-256",
-        badge = "RAW",
+        title = "Pasang ISO",
+        subtitle = "Linux & file ISO lainnya",
+        badge = "ISO",
         thumbnail = SektorTaskThumbnail.ISO_DD,
         tabIndex = 0,
         isWindowsIso = false
     ),
     WINDOWS_ISO(
-        title = "Windows UEFI:NTFS",
-        subtitle = "Bypass TPM, NRO & akun lokal",
-        badge = "WIN11",
+        title = "Pasang Windows",
+        subtitle = "Bootable Windows 10 & 11",
+        badge = "WIN",
         thumbnail = SektorTaskThumbnail.WINDOWS_ISO,
         tabIndex = 0,
         isWindowsIso = true
     ),
     VENTOY(
-        title = "Ventoy Multiboot",
-        subtitle = "Instal, .dat & tema GRUB2",
+        title = "Ventoy",
+        subtitle = "Banyak ISO di 1 flashdisk",
         badge = "BOOT",
         thumbnail = SektorTaskThumbnail.VENTOY,
         tabIndex = 1
     ),
     FORMAT(
-        title = "Format Drive",
-        subtitle = "MBR/GPT · exFAT/NTFS/ext4",
+        title = "Format USB",
+        subtitle = "Hapus & ubah sistem file",
         badge = "DISK",
         thumbnail = SektorTaskThumbnail.FORMAT,
         tabIndex = 2
     ),
     FILE_MANAGER(
-        title = "File Manager",
-        subtitle = "Kelola file, salin & ekspor",
-        badge = "FS",
+        title = "Kelola File",
+        subtitle = "Buka, salin & hapus isi USB",
+        badge = "FILE",
         thumbnail = SektorTaskThumbnail.FILE_MANAGER,
         tabIndex = 3
     ),
     DOWNLOAD_USB(
-        title = "Unduh ke USB",
-        subtitle = "Streaming ISO tanpa penuhin HP",
+        title = "Unduh ISO",
+        subtitle = "Simpan langsung ke flashdisk",
         badge = "NET",
         thumbnail = SektorTaskThumbnail.DOWNLOAD_USB,
         tabIndex = 1,
@@ -94,16 +97,11 @@ fun SektorGridLauncher(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = "Pilih Tugas",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
         rows.forEach { pair ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 pair.forEach { task ->
@@ -118,39 +116,29 @@ fun SektorGridLauncher(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .clickable(enabled = enabled) { onSelectTask(task) },
                         shape = RoundedCornerShape(18.dp),
-                        color = glass.innerSurface.copy(alpha = 0.72f),
+                        color = glass.cardFillTop,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.dp, glass.cardBorderTop)
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             SektorTaskThumbnailCard(
                                 task = task.thumbnail,
                                 accent = accent
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = task.title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Spacer(modifier = Modifier.size(4.dp))
-                                StatusPill(
-                                    text = task.badge,
-                                    textColor = accent,
-                                    containerColor = accent.copy(alpha = 0.14f)
-                                )
-                            }
+                            Text(
+                                text = task.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Text(
                                 text = task.subtitle,
                                 style = MaterialTheme.typography.labelSmall,
@@ -191,11 +179,11 @@ fun SektorFocusedTaskHeader(
             IconButton(
                 onClick = onBack,
                 enabled = canBack,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(34.dp)
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali ke Grid"
+                    contentDescription = "Kembali"
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -214,11 +202,6 @@ fun SektorFocusedTaskHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            StatusPill(
-                text = "FOKUS",
-                textColor = MaterialTheme.colorScheme.primary,
-                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            )
         }
     }
 }

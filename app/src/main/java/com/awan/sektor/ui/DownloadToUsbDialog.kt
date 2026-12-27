@@ -85,10 +85,13 @@ private data class InterceptedDownload(
 fun DownloadToUsbDialog(
     partition: UsbPartitionInfo,
     destDirPath: String,
+    freeBytes: Long? = null,
     onStartDownload: (DownloadRequest) -> Unit,
     onDismiss: () -> Unit
 ) {
     val glass = LocalSektorGlass.current
+    val isFat32 = partition.fsLabel.contains("FAT32", ignoreCase = true) || partition.fsLabel.equals("FAT", ignoreCase = true)
+    val fat32MaxBytes = 4_294_967_295L
     val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
@@ -119,15 +122,18 @@ fun DownloadToUsbDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Unduh Langsung ke USB",
+                            text = "Unduh ISO",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${partition.displayTitle} · $destDirPath",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = buildString {
+                                append("${partition.displayTitle} · $destDirPath")
+                                if (freeBytes != null) append(" · Bebas ${Formatters.formatBytes(freeBytes)}")
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
@@ -141,7 +147,7 @@ fun DownloadToUsbDialog(
 
                 // Mode Switcher
                 GlassSegmentedTabs(
-                    titles = listOf("URL & Katalog", "Browser"),
+                    titles = listOf("URL & Daftar", "Browser"),
                     selectedIndex = modeTab,
                     enabled = true,
                     onSelect = { modeTab = it }
@@ -166,8 +172,15 @@ fun DownloadToUsbDialog(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                if (isFat32) {
+                                    Text(
+                                        text = "FAT32: maks. 4 GB per file.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = glass.statusWarning
+                                    )
+                                }
                                 Text(
-                                    text = "Tautan Unduhan Langsung",
+                                    text = "Tautan Langsung",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -195,7 +208,7 @@ fun DownloadToUsbDialog(
                                         customFileName = it.replace("/", "").replace("\\", "").take(200)
                                     },
                                     label = { Text("Nama file (opsional)") },
-                                    placeholder = { Text("Otomatis dari server") },
+                                    placeholder = { Text("Otomatis") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
@@ -333,11 +346,26 @@ fun DownloadToUsbDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val exceedsFat32 = isFat32 && dl.contentLength > fat32MaxBytes
+                    val exceedsFree = freeBytes != null && dl.contentLength > freeBytes
                     if (dl.contentLength > 0L) {
                         Text(
                             text = "Ukuran: ${Formatters.formatBytes(dl.contentLength)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (exceedsFat32) {
+                        Text(
+                            text = "File melebihi batas FAT32 (4 GB).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (exceedsFree) {
+                        Text(
+                            text = "Sisa ruang USB tidak cukup.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
                     OutlinedTextField(
@@ -360,7 +388,12 @@ fun DownloadToUsbDialog(
                 }
             },
             confirmButton = {
+                val blocked = dl.contentLength > 0L && (
+                    (isFat32 && dl.contentLength > fat32MaxBytes) ||
+                    (freeBytes != null && dl.contentLength > freeBytes)
+                )
                 Button(
+                    enabled = !blocked,
                     onClick = {
                         val finalName = interceptedName.trim().ifEmpty { dl.suggestedName }
                         intercepted = null
@@ -432,6 +465,7 @@ private fun MiniDownloadBrowser(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             color = glass.innerSurface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, glass.divider)
         ) {
             Row(

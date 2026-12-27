@@ -90,7 +90,7 @@ fun VentoyTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Ventoy Dalam Paket", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Versi aplikasi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = packageMeta?.version ?: "Tidak tersedia",
                         style = MaterialTheme.typography.bodySmall,
@@ -102,7 +102,7 @@ fun VentoyTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Ventoy Dalam Perangkat", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Versi di USB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val deviceLabel = when {
                         diskInfo == null -> "Belum terinstal"
                         needsUpdate -> "${diskInfo.version} (ada update)"
@@ -265,7 +265,7 @@ fun VentoyTab(
                         onCheckedChange = { onRequestChange(request.copy(secureBoot = it)) },
                         enabled = sbToggleEnabled
                     )
-                    Text("Dukungan Secure Boot", style = MaterialTheme.typography.bodyMedium)
+                    Text("Secure Boot", style = MaterialTheme.typography.bodyMedium)
                 }
 
                 Row(
@@ -277,7 +277,7 @@ fun VentoyTab(
                         onCheckedChange = { onRequestChange(request.copy(align4k = it)) },
                         enabled = !isBusy
                     )
-                    Text("*Sejajarkan partisi dengan 4K", style = MaterialTheme.typography.bodyMedium)
+                    Text("Sejajarkan 4K", style = MaterialTheme.typography.bodyMedium)
                 }
 
                 if (isBusy) {
@@ -288,7 +288,7 @@ fun VentoyTab(
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Batalkan Proses")
+                        Text("Batalkan")
                     }
                 } else {
                     Row(
@@ -356,7 +356,7 @@ fun VentoyTab(
                                 enabled = canRun,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Buka Partisi ISO")
+                                Text("Buka File")
                             }
                         }
                         if (onDownloadToVentoy != null) {
@@ -365,7 +365,7 @@ fun VentoyTab(
                                 enabled = canRun,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Unduh ISO ke USB (Internet)")
+                                Text("Unduh ISO")
                             }
                         }
                         Row(
