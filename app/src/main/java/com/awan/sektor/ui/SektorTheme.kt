@@ -287,19 +287,17 @@ fun SektorTheme(
  * on all Android versions (API 26+) without expensive per-frame blur overhead.
  */
 object SektorMotion {
-    val tabSpring = spring<Float>(
-        dampingRatio = 0.86f,
-        stiffness = 420f
-    )
+    val tabSpec = tween<Float>(durationMillis = 190, easing = FastOutSlowInEasing)
+    val tabSpring = tabSpec
     val pillSpring = spring<Float>(
-        dampingRatio = 0.80f,
-        stiffness = 480f
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMedium
     )
     val expandSpec: EnterTransition =
-        expandVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-            fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+        expandVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = tween(130, easing = FastOutSlowInEasing))
     val shrinkSpec: ExitTransition =
-        shrinkVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+        shrinkVertically(animationSpec = tween(130, easing = FastOutSlowInEasing)) +
             fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
 
     fun subTabTransition(forward: Boolean): ContentTransform {
@@ -458,12 +456,7 @@ fun GlassCard(
         Brush.verticalGradient(listOf(glass.cardBorderTop, glass.cardBorderBottom))
     }
     Surface(
-        modifier = modifier.animateContentSize(
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ),
+        modifier = modifier,
         shape = shape,
         color = Color.Transparent,
         border = BorderStroke(1.dp, borderBrush)
@@ -488,6 +481,7 @@ fun GlassSegmentedTabs(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     indicatorPosition: Float? = null,
+    indicatorPositionProvider: (() -> Float)? = null,
     height: Dp = 46.dp
 ) {
     val glass = LocalSektorGlass.current
@@ -509,16 +503,18 @@ fun GlassSegmentedTabs(
     ) {
         val count = maxOf(1, titles.size)
         val itemWidth = maxWidth / count
-        val animatedPos by animateFloatAsState(
+        val animatedPosState = animateFloatAsState(
             targetValue = selectedIndex.coerceIn(0, count - 1).toFloat(),
             animationSpec = SektorMotion.pillSpring,
             label = "tabPillPos"
         )
-        val activePos = (indicatorPosition ?: animatedPos).coerceIn(0f, (count - 1).toFloat())
 
         Box(
             modifier = Modifier
-                .graphicsLayer { translationX = activePos * size.width }
+                .graphicsLayer {
+                    val raw = indicatorPositionProvider?.invoke() ?: indicatorPosition ?: animatedPosState.value
+                    translationX = raw.coerceIn(0f, (count - 1).toFloat()) * size.width
+                }
                 .width(itemWidth)
                 .fillMaxHeight()
                 .clip(pillShape)
@@ -705,13 +701,12 @@ fun ThemeModeIcon(
     Canvas(modifier = modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val radius = size.minDimension * 0.28f
         val strokeW = size.minDimension * 0.085f
         when (mode) {
             ThemeMode.LIGHT -> {
-                drawCircle(color = tint, radius = radius * 0.85f, style = Stroke(width = strokeW))
-                val inner = radius * 1.28f
-                val outer = radius * 1.62f
+                drawCircle(color = tint, radius = size.minDimension * 0.20f, style = Stroke(width = strokeW))
+                val inner = size.minDimension * 0.32f
+                val outer = size.minDimension * 0.43f
                 for (i in 0 until 8) {
                     val angle = i * (PI / 4.0)
                     val sx = cx + (cos(angle) * inner).toFloat()
@@ -722,13 +717,14 @@ fun ThemeModeIcon(
                 }
             }
             ThemeMode.DARK -> {
+                val r = size.minDimension * 0.39f
                 drawArc(
                     color = tint,
                     startAngle = 35f,
                     sweepAngle = 250f,
                     useCenter = false,
-                    topLeft = Offset(cx - radius * 1.15f, cy - radius * 1.15f),
-                    size = Size(radius * 2.3f, radius * 2.3f),
+                    topLeft = Offset(cx - r, cy - r),
+                    size = Size(r * 2f, r * 2f),
                     style = Stroke(width = strokeW, cap = StrokeCap.Round)
                 )
                 drawArc(
@@ -736,13 +732,13 @@ fun ThemeModeIcon(
                     startAngle = 90f,
                     sweepAngle = 155f,
                     useCenter = false,
-                    topLeft = Offset(cx - radius * 0.45f, cy - radius * 1.1f),
-                    size = Size(radius * 1.9f, radius * 1.9f),
+                    topLeft = Offset(cx - r * 0.39f, cy - r * 0.96f),
+                    size = Size(r * 1.65f, r * 1.65f),
                     style = Stroke(width = strokeW, cap = StrokeCap.Round)
                 )
             }
             ThemeMode.SYSTEM -> {
-                val r = radius * 1.15f
+                val r = size.minDimension * 0.42f
                 drawCircle(color = tint, radius = r, style = Stroke(width = strokeW))
                 drawArc(
                     color = tint,

@@ -1,5 +1,10 @@
 package com.awan.sektor.ui
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.activity.compose.BackHandler
+import android.content.ContextWrapper
+import android.content.Context
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -217,8 +222,14 @@ fun SektorScreen(
     }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
-    var localLayoutMode by remember(uiLayoutMode) { mutableStateOf(uiLayoutMode) }
+    val sektorPrefs = remember(context) { context.getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE) }
+    var localLayoutMode by remember {
+        val saved = sektorPrefs.getString("ui_layout_mode", null)
+        val initial = saved?.let { runCatching { UiLayoutMode.valueOf(it) }.getOrNull() } ?: uiLayoutMode
+        mutableStateOf(initial)
+    }
     val effectiveLayoutMode = localLayoutMode
+    var showExitDialog by remember { mutableStateOf(false) }
     var activeGridTask by remember { mutableStateOf<GridTaskDestination?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     LaunchedEffect(pagerState) {
@@ -229,7 +240,9 @@ fun SektorScreen(
     val switchTab: (Int) -> Unit = { target ->
         val clamped = target.coerceIn(0, 3)
         selectedTab = clamped
-        scope.launch { pagerState.animateScrollToPage(clamped, animationSpec = SektorMotion.tabSpring) }
+        if (pagerState.currentPage != clamped) {
+            scope.launch { pagerState.animateScrollToPage(clamped, animationSpec = SektorMotion.tabSpec) }
+        }
     }
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
     var verifyMode by remember { mutableStateOf(VerifyMode.FIRST_4MB) }
@@ -364,6 +377,60 @@ fun SektorScreen(
     val canFormat = !flashState.isActive && driveReadyForAction && !fsState.isLoading
 
     SektorBackdrop {
+    BackHandler(enabled = true) {
+        if (flashState.isActive) return@BackHandler
+        when {
+            showExitDialog -> showExitDialog = false
+            showThemeMenu -> showThemeMenu = false
+            activeHelpTopic != null -> activeHelpTopic = null
+            showAboutDialog -> showAboutDialog = false
+            downloadTarget != null -> downloadTarget = null
+            showPersistenceWizard -> showPersistenceWizard = false
+            configHubInitialTab != null -> configHubInitialTab = null
+            effectiveLayoutMode == UiLayoutMode.GRID && activeGridTask != null -> {
+                if (activeGridTask == GridTaskDestination.FILE_MANAGER && fsState.currentPath != "/") {
+                    val d = selectedDrive
+                    val p = fsState.selectedPartition
+                    val parent = fsState.currentPath.trimEnd('/').substringBeforeLast('/', "")
+                    if (d != null && p != null) onFsNavigate(d, p, if (parent.isEmpty()) "/" else parent)
+                } else {
+                    activeGridTask = null
+                }
+            }
+            effectiveLayoutMode == UiLayoutMode.STUDIO && pagerState.currentPage == 3 && fsState.currentPath != "/" -> {
+                val d = selectedDrive
+                val p = fsState.selectedPartition
+                val parent = fsState.currentPath.trimEnd('/').substringBeforeLast('/', "")
+                if (d != null && p != null) onFsNavigate(d, p, if (parent.isEmpty()) "/" else parent)
+            }
+            effectiveLayoutMode == UiLayoutMode.STUDIO && pagerState.currentPage > 0 -> {
+                switchTab(pagerState.currentPage - 1)
+            }
+            else -> showExitDialog = true
+        }
+    }
+
+    if (showExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitDialog = false },
+            title = { Text("Keluar dari Sektor?") },
+            text = { Text("Pilih keluar atau tetap tinggal di aplikasi.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitDialog = false
+                    var ctx: Context? = context
+                    while (ctx is ContextWrapper && ctx !is Activity) {
+                        ctx = ctx.baseContext
+                    }
+                    (ctx as? Activity)?.finish()
+                }) { Text("Keluar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitDialog = false }) { Text("Tinggal") }
+            }
+        )
+    }
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -387,7 +454,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.9 · USB OTG",
+                                "v0.9.10 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -397,22 +464,6 @@ fun SektorScreen(
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            activeHelpTopic = when {
-                                selectedTab == 0 && bootSelection == BootSelection.WINDOWS_ISO -> HelpTopic.WINDOWS_ISO
-                                selectedTab == 0 -> HelpTopic.ISO_DD
-                                selectedTab == 1 -> HelpTopic.VENTOY
-                                selectedTab == 2 -> HelpTopic.FORMAT
-                                else -> HelpTopic.FILE_MANAGER
-                            }
-                        }
-                    ) {
-                        HelpCircleIcon(
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
                     Box {
                         IconButton(onClick = { showThemeMenu = true }) {
                             ThemeModeIcon(
@@ -454,14 +505,32 @@ fun SektorScreen(
                                     onClick = {
                                         showThemeMenu = false
                                         localLayoutMode = layout
+                                        sektorPrefs.edit().putString("ui_layout_mode", layout.name).commit()
+                                        activeGridTask = null
                                         onUiLayoutModeChange(layout)
                                     }
                                 )
                             }
                         }
                     }
+                    IconButton(
+                        onClick = {
+                            activeHelpTopic = when {
+                                selectedTab == 0 && bootSelection == BootSelection.WINDOWS_ISO -> HelpTopic.WINDOWS_ISO
+                                selectedTab == 0 -> HelpTopic.ISO_DD
+                                selectedTab == 1 -> HelpTopic.VENTOY
+                                selectedTab == 2 -> HelpTopic.FORMAT
+                                else -> HelpTopic.FILE_MANAGER
+                            }
+                        }
+                    ) {
+                        HelpCircleIcon(
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                     IconButton(onClick = { showAboutDialog = true }) {
-                        Icon(Icons.Default.Info, contentDescription = "Tentang Sektor")
+                        Icon(Icons.Default.Info, contentDescription = "Tentang Sektor", modifier = Modifier.size(22.dp))
                     }
                 }
             )
@@ -489,19 +558,19 @@ fun SektorScreen(
 
             if (effectiveLayoutMode == UiLayoutMode.STUDIO) {
                 // Floating Glass Capsule Tab Selector
-                val tabTitles = listOf("ISO / DD", "Ventoy", "Format", "File")
-                val pillPos = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 3f)
+                val tabTitles = remember { listOf("ISO / DD", "Ventoy", "Format", "File") }
+                val currentTab by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
                 GlassSegmentedTabs(
                     titles = tabTitles,
-                    selectedIndex = pagerState.currentPage,
-                    indicatorPosition = pillPos,
+                    selectedIndex = currentTab,
+                    indicatorPositionProvider = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
                     enabled = !flashState.isActive,
                     onSelect = switchTab
                 )
 
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 0,
+                    beyondViewportPageCount = 1,
                     userScrollEnabled = !flashState.isActive,
                     verticalAlignment = Alignment.Top,
                     pageSpacing = 12.dp,
