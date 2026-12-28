@@ -21,6 +21,7 @@ android {
         versionName = "0.9.14-m3-proto"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resourceConfigurations += listOf("en", "in", "id")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -76,7 +77,6 @@ android {
 
     androidResources {
         noCompress += listOf("gzbin", "bin")
-        localeFilters.addAll(listOf("en", "in", "id"))
     }
 
     dependenciesInfo {
