@@ -17,12 +17,13 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.9.15-release"
+        versionCode = 26
+        versionName = "0.9.16-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "in", "id")
         buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
+        buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "true")
 
         ndk {
             abiFilters += listOf("arm64-v8a")

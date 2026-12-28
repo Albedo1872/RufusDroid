@@ -1,5 +1,9 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.monetization.TokenStore
+import com.awan.sektor.monetization.TokenAction
+import androidx.compose.material.icons.filled.Star
+import android.content.ActivityNotFoundException
 import com.awan.sektor.monetization.MonetizationManager
 import com.awan.sektor.monetization.AdPlacement
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -210,10 +214,22 @@ fun SektorScreen(
         FlashStateHolder.state.map { it.isActive }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = FlashStateHolder.state.value.isActive)
     val probeStates by FlashStateHolder.probeStates.collectAsStateWithLifecycle()
+    val tokenState by TokenStore.state.collectAsStateWithLifecycle()
+    val adNetworkStatus by MonetizationManager.networkStatus.collectAsStateWithLifecycle()
     val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
     var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
     var showThemeMenu by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showTokenSheet by remember { mutableStateOf(false) }
+    var tokenSheetPrompt by remember { mutableStateOf<String?>(null) }
+    val requireTokens: (TokenAction, () -> Unit) -> Unit = { action, proceed ->
+        if (TokenStore.tryConsume(action)) {
+            proceed()
+        } else {
+            tokenSheetPrompt = "Butuh ${action.cost} token untuk ${action.label}. Saldo saat ini ${tokenState.balance}."
+            showTokenSheet = true
+        }
+    }
     var activeHelpTopic by remember { mutableStateOf<HelpTopic?>(null) }
     var downloadTarget by remember { mutableStateOf<Pair<UsbPartitionInfo, String>?>(null) }
     var showPersistenceWizard by remember { mutableStateOf(false) }
@@ -221,6 +237,12 @@ fun SektorScreen(
     var pendingWallpaperTheme by remember { mutableStateOf<VentoyInstalledTheme?>(null) }
     var logExpanded by remember { mutableStateOf(false) }
     val glass = LocalSektorGlass.current
+
+    LaunchedEffect(tokenState.isPro) {
+        if (MonetizationManager.shouldShowAdSlot(tokenState.isPro)) {
+            MonetizationManager.refreshNetworkStatus(context)
+        }
+    }
 
     LaunchedEffect(Unit) {
         FlashStateHolder.state
@@ -290,7 +312,9 @@ fun SektorScreen(
         val info = (drive?.let { probeStates[it.deviceId] } as? UsbProbeState.Ready)?.ventoyInfo
         if (uri != null && drive != null && info != null) {
             configHubInitialTab = null
-            onInstallVentoyThemeArchive(drive, info, uri, highSpeed)
+            requireTokens(TokenAction.INSTALL_THEME) {
+                onInstallVentoyThemeArchive(drive, info, uri, highSpeed)
+            }
         }
     }
 
@@ -383,6 +407,7 @@ fun SektorScreen(
         if (isBusy) return@BackHandler
         when {
             showExitDialog -> showExitDialog = false
+            showTokenSheet -> showTokenSheet = false
             showThemeMenu -> showThemeMenu = false
             activeHelpTopic != null -> activeHelpTopic = null
             showAboutDialog -> showAboutDialog = false
@@ -484,13 +509,19 @@ fun SektorScreen(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            if (!isBusy && MonetizationManager.isEnabled) {
-                MonetizationManager.BannerSlot(
-                    placement = AdPlacement.HOME_BOTTOM_BANNER,
+            if (!isBusy && MonetizationManager.shouldShowAdSlot(tokenState.isPro)) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                )
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    SektorAdBannerSlot(
+                        placement = AdPlacement.HOME_BOTTOM_BANNER,
+                        networkStatus = adNetworkStatus,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         topBar = {
@@ -514,7 +545,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.15 · USB OTG",
+                                "v0.9.16 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -524,8 +555,21 @@ fun SektorScreen(
                     }
                 },
                 actions = {
+                    TokenBalanceChip(
+                        balance = tokenState.balance,
+                        isPro = tokenState.isPro,
+                        enabled = !isBusy,
+                        onClick = {
+                            tokenSheetPrompt = null
+                            showTokenSheet = true
+                        },
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
                     Box {
-                        IconButton(onClick = { showThemeMenu = true }) {
+                        IconButton(
+                            onClick = { showThemeMenu = true },
+                            modifier = Modifier.size(38.dp)
+                        ) {
                             ThemeModeIcon(
                                 mode = themeMode,
                                 tint = MaterialTheme.colorScheme.onSurface,
@@ -612,6 +656,7 @@ fun SektorScreen(
                         }
                     }
                     IconButton(
+                        modifier = Modifier.size(38.dp),
                         onClick = {
                             activeHelpTopic = when {
                                 selectedTab == 0 && bootSelection == BootSelection.WINDOWS_ISO -> HelpTopic.WINDOWS_ISO
@@ -627,7 +672,10 @@ fun SektorScreen(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-                    IconButton(onClick = { showAboutDialog = true }) {
+                    IconButton(
+                        onClick = { showAboutDialog = true },
+                        modifier = Modifier.size(38.dp)
+                    ) {
                         Icon(Icons.Default.Info, contentDescription = "Tentang Sektor", modifier = Modifier.size(22.dp))
                     }
                 }
@@ -653,6 +701,16 @@ fun SektorScreen(
                 onRequestPermission = onRequestPermissionForProbe,
                 onEject = onEjectDrive
             )
+
+            if (!isBusy && MonetizationManager.shouldShowAdSlot(tokenState.isPro) &&
+                (effectiveLayoutMode == UiLayoutMode.STUDIO || activeGridTask == null)
+            ) {
+                SektorAdBannerSlot(
+                    placement = AdPlacement.HOME_TOP_LARGE_BANNER,
+                    networkStatus = adNetworkStatus,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             if (effectiveLayoutMode == UiLayoutMode.STUDIO) {
                 // Floating Glass Capsule Tab Selector
@@ -1172,7 +1230,15 @@ FileManagerTab(
                 if (d != null && info != null) onSaveVentoyRawJson(d, info, raw)
             },
             onInstallThemePreset = { preset ->
-                if (d != null && info != null) onInstallVentoyThemePreset(d, info, preset)
+                if (d != null && info != null) {
+                    if (TokenStore.tryConsume(TokenAction.INSTALL_THEME)) {
+                        onInstallVentoyThemePreset(d, info, preset)
+                    } else {
+                        configHubInitialTab = null
+                        tokenSheetPrompt = "Butuh 1 token untuk Pasang Tema GRUB2. Saldo saat ini ${tokenState.balance}."
+                        showTokenSheet = true
+                    }
+                }
             },
             onPickThemeArchive = {
                 pickThemeArchiveLauncher.launch(arrayOf("*/*"))
@@ -1208,7 +1274,9 @@ FileManagerTab(
                 onRefresh = { onScanVentoyPersistence(d, info) },
                 onCreate = { req ->
                     showPersistenceWizard = false
-                    onCreateVentoyPersistence(d, info, req, highSpeed)
+                    requireTokens(TokenAction.CREATE_PERSISTENCE) {
+                        onCreateVentoyPersistence(d, info, req, highSpeed)
+                    }
                 },
                 onRelink = { backend, oldImg, newImg, autosel ->
                     onRelinkVentoyPersistence(d, info, backend, oldImg, newImg, autosel)
@@ -1240,7 +1308,9 @@ FileManagerTab(
                 freeBytes = targetFreeBytes,
                 onStartDownload = { req ->
                     downloadTarget = null
-                    onFsDownloadFile(drive, part, dirPath, req, highSpeed)
+                    requireTokens(TokenAction.DOWNLOAD_TO_USB) {
+                        onFsDownloadFile(drive, part, dirPath, req, highSpeed)
+                    }
                 },
                 onDismiss = { downloadTarget = null }
             )
@@ -1285,8 +1355,49 @@ FileManagerTab(
                     )
                 }
             },
+            dismissButton = {
+                FilledTonalButton(
+                    onClick = {
+                        showAboutDialog = false
+                        val pkg = context.packageName
+                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        try {
+                            context.startActivity(market)
+                        } catch (_: ActivityNotFoundException) {
+                            runCatching { context.startActivity(web) }
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    modifier = Modifier.height(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = Color(0xFFF59E0B),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Beri Rating")
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { showAboutDialog = false }) { Text("Tutup") }
+            }
+        )
+    }
+
+    if (showTokenSheet) {
+        TokenSheetDialog(
+            tokenState = tokenState,
+            promptMessage = tokenSheetPrompt,
+            onDismiss = { showTokenSheet = false },
+            onContactSupport = {
+                val support = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Albedo1872/RufusDroid/issues"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(support) }
             }
         )
     }
@@ -1311,6 +1422,24 @@ FileManagerTab(
 
     // Confirmation Dialog for Flash or Format
     if (confirmAction != null && selectedDrive != null) {
+        val tokenCostNote: (TokenAction) -> String = { action ->
+            if (tokenState.isPro) {
+                ""
+            } else if (tokenState.isEnforced) {
+                "\n\nBiaya: ${action.cost} token (saldo: ${tokenState.balance})"
+            } else {
+                "\n\nBiaya: ${action.cost} token (pratinjau — belum dipotong)"
+            }
+        }
+        val confirmWithTokens: (TokenAction, () -> Unit) -> Unit = { action, proceed ->
+            if (TokenStore.tryConsume(action)) {
+                proceed()
+            } else {
+                onDismissConfirm()
+                tokenSheetPrompt = "Butuh ${action.cost} token untuk ${action.label}. Saldo saat ini ${tokenState.balance}."
+                showTokenSheet = true
+            }
+        }
         val capacityLine = when (val probe = probeStates[selectedDrive.deviceId]) {
             is UsbProbeState.Ready -> Formatters.formatDriveCapacity(probe.capacityBytes)
             is UsbProbeState.Probing -> "Sedang membaca..."
@@ -1339,12 +1468,12 @@ FileManagerTab(
                                 val pSize = if (effectivePersistence.useAllRemaining) "Semua sisa ruang" else Formatters.formatBytes(effectivePersistence.sizeBytes.coerceAtMost(maxPersist))
                                 "Persistensi: ext4 (${effectivePersistence.effectiveLabel}, $pSize)\n\n"
                             } else { "\n" } +
-                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung."
+                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung." + tokenCostNote(TokenAction.FLASH)
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmFlash(selectedDrive, selectedIso!!, verifyMode, highSpeed, effectivePersistence) },
+                        onClick = { confirmWithTokens(TokenAction.FLASH) { onConfirmFlash(selectedDrive, selectedIso!!, verifyMode, highSpeed, effectivePersistence) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Ya, Mulai Flash")
@@ -1375,12 +1504,12 @@ FileManagerTab(
                             "Layout: ${windowsRequest.scheme.name} · NTFS + UEFI:NTFS\n" +
                             "Label: ${windowsRequest.volumeLabel.ifBlank { "WIN_INSTALL" }}\n" +
                             "Opsi: ${opts.ifEmpty { listOf("Standar") }.joinToString(", ")}\n\n" +
-                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung."
+                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung." + tokenCostNote(TokenAction.WINDOWS_ISO)
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmWindowsIso(selectedDrive, selectedIso!!, windowsRequest, highSpeed) },
+                        onClick = { confirmWithTokens(TokenAction.WINDOWS_ISO) { onConfirmWindowsIso(selectedDrive, selectedIso!!, windowsRequest, highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Ya, Buat USB Windows")
@@ -1407,12 +1536,12 @@ FileManagerTab(
                             "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
                             "Kapasitas: $capacityLine\n" +
                             "$detail\n\n" +
-                            "Pastikan ini flashdisk/SD card yang benar."
+                            "Pastikan ini flashdisk/SD card yang benar." + tokenCostNote(TokenAction.FORMAT)
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmFormat(selectedDrive, formatRequest, highSpeed) },
+                        onClick = { confirmWithTokens(TokenAction.FORMAT) { onConfirmFormat(selectedDrive, formatRequest, highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Ya, Lanjutkan")
@@ -1436,12 +1565,12 @@ FileManagerTab(
                             "Versi: ${ventoyPackageMeta?.version ?: "-"}\n" +
                             "Partisi: ${ventoyRequest.scheme.name} · ${ventoyRequest.filesystem.label}\n" +
                             "Secure Boot: $sbText\n\n" +
-                            "Setelah selesai, cabut & colok ulang lalu salin ISO ke partisi Ventoy."
+                            "Setelah selesai, cabut & colok ulang lalu salin ISO ke partisi Ventoy." + tokenCostNote(TokenAction.VENTOY_INSTALL)
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.INSTALL), highSpeed) },
+                        onClick = { confirmWithTokens(TokenAction.VENTOY_INSTALL) { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.INSTALL), highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) { Text("Ya, Instal") }
                 },
@@ -1460,12 +1589,12 @@ FileManagerTab(
                             "Target: ${selectedDrive.displayTitle}\n" +
                             "Versi: $oldVer → ${ventoyPackageMeta?.version ?: "-"}\n" +
                             "Secure Boot: $sbText\n\n" +
-                            "Jangan cabut drive selama proses berlangsung."
+                            "Jangan cabut drive selama proses berlangsung." + tokenCostNote(TokenAction.VENTOY_UPDATE)
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.UPDATE), highSpeed) }
+                        onClick = { confirmWithTokens(TokenAction.VENTOY_UPDATE) { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.UPDATE), highSpeed) } }
                     ) { Text("Ya, Perbarui") }
                 },
                 dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
@@ -1480,12 +1609,12 @@ FileManagerTab(
                         "Bootloader Ventoy, header VTOYEFI, dan seluruh tabel partisi akan dihapus (SEMUA DATA hilang).\n\n" +
                             "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
                             "Kapasitas: $capacityLine\n\n" +
-                            "Setelah dibersihkan, format drive di tab Format agar terbaca kembali oleh OS."
+                            "Setelah dibersihkan, format drive di tab Format agar terbaca kembali oleh OS." + tokenCostNote(TokenAction.VENTOY_CLEAN)
                     )
                 },
                 confirmButton = {
                     Button(
-                        onClick = { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.CLEAN), highSpeed) },
+                        onClick = { confirmWithTokens(TokenAction.VENTOY_CLEAN) { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.CLEAN), highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) { Text("Ya, Bersihkan") }
                 },
