@@ -322,7 +322,7 @@ class MainActivity : ComponentActivity() {
                     ventoyConfigHubState = ventoyConfigHubState,
                     onScanVentoyConfigHub = { drive, info -> runScanVentoyConfigHub(drive, info) },
                     onSaveVentoyConfigHub = { drive, info, cfg ->
-                        runVentoyConfigHubMutation(drive, info, "Gagal menyimpan ventoy.json ke USB.") { scsi, p1 ->
+                        runVentoyConfigHubMutation(drive, info, this@MainActivity.getString(R.string.ma_err_save_ventoy_json)) { scsi, p1 ->
                             val saved = VentoyConfigHubEngine.saveStructuredConfig(scsi, p1, cfg, FlashStateHolder::log)
                             val size = saved.toByteArray(Charsets.UTF_8).size
                             FlashStateHolder.log("VENTOY: /ventoy/ventoy.json ($size byte) disimpan ke USB (${p1.fsLabel}).")
@@ -331,14 +331,14 @@ class MainActivity : ComponentActivity() {
                                     status = FlashStatus.DONE,
                                     customFraction = 1f,
                                     doneSummary = "/ventoy/ventoy.json · $size B",
-                                    message = "ventoy.json tersimpan langsung ke USB!",
+                                    message = this@MainActivity.getString(R.string.ma_msg_saved_ventoy_json),
                                     errorMessage = null
                                 )
                             }
                         }
                     },
                     onSaveVentoyRawJson = { drive, info, raw ->
-                        runVentoyConfigHubMutation(drive, info, "Gagal menyimpan ventoy.json ke USB.") { scsi, p1 ->
+                        runVentoyConfigHubMutation(drive, info, this@MainActivity.getString(R.string.ma_err_save_ventoy_json)) { scsi, p1 ->
                             val saved = VentoyConfigHubEngine.saveRawJson(scsi, p1, raw, FlashStateHolder::log)
                             val size = saved.toByteArray(Charsets.UTF_8).size
                             FlashStateHolder.log("VENTOY: /ventoy/ventoy.json ($size byte) disimpan ke USB (${p1.fsLabel}).")
@@ -347,14 +347,14 @@ class MainActivity : ComponentActivity() {
                                     status = FlashStatus.DONE,
                                     customFraction = 1f,
                                     doneSummary = "/ventoy/ventoy.json · $size B",
-                                    message = "ventoy.json tersimpan langsung ke USB!",
+                                    message = this@MainActivity.getString(R.string.ma_msg_saved_ventoy_json),
                                     errorMessage = null
                                 )
                             }
                         }
                     },
                     onInstallVentoyThemePreset = { drive, info, preset ->
-                        runVentoyConfigHubMutation(drive, info, "Gagal memasang preset tema.") { scsi, p1 ->
+                        runVentoyConfigHubMutation(drive, info, this@MainActivity.getString(R.string.ma_err_install_theme_preset)) { scsi, p1 ->
                             VentoyConfigHubEngine.installPresetTheme(scsi, p1, preset, activate = true, FlashStateHolder::log)
                         }
                     },
@@ -366,7 +366,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onSetVentoyThemeWallpaper = { drive, info, theme, uri ->
-                        runVentoyConfigHubMutation(drive, info, "Gagal mengganti wallpaper tema.") { scsi, p1 ->
+                        runVentoyConfigHubMutation(drive, info, this@MainActivity.getString(R.string.ma_err_set_wallpaper)) { scsi, p1 ->
                             SafImageSource.open(contentResolver, uri).use { src ->
                                 VentoyConfigHubEngine.setThemeWallpaper(
                                     device = scsi,
@@ -381,7 +381,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDeleteVentoyTheme = { drive, info, theme ->
-                        runVentoyConfigHubMutation(drive, info, "Gagal menghapus tema '${theme.name}'.") { scsi, p1 ->
+                        runVentoyConfigHubMutation(drive, info, this@MainActivity.getString(R.string.ma_err_delete_theme_fmt, theme.name)) { scsi, p1 ->
                             VentoyConfigHubEngine.deleteTheme(scsi, p1, theme.dirPath, theme.themeTxtPath, FlashStateHolder::log)
                         }
                     },
@@ -395,17 +395,17 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onRelinkVentoyPersistence = { drive, info, backend, oldImg, newImg, autosel ->
-                        runVentoyPersistenceMutation(drive, info, "Gagal menautkan ulang '$backend'.") { scsi, p1 ->
+                        runVentoyPersistenceMutation(drive, info, this@MainActivity.getString(R.string.ma_err_relink_fmt, backend)) { scsi, p1 ->
                             VentoyPersistenceEngine.relinkDat(scsi, p1, backend, oldImg, newImg, autosel, FlashStateHolder::log)
                         }
                     },
                     onUnlinkVentoyPersistence = { drive, info, backend, img ->
-                        runVentoyPersistenceMutation(drive, info, "Gagal melepas tautan '$backend'.") { scsi, p1 ->
+                        runVentoyPersistenceMutation(drive, info, this@MainActivity.getString(R.string.ma_err_unlink_fmt, backend)) { scsi, p1 ->
                             VentoyPersistenceEngine.unlinkDat(scsi, p1, backend, img, FlashStateHolder::log)
                         }
                     },
                     onDeleteVentoyPersistence = { drive, info, backend ->
-                        runVentoyPersistenceMutation(drive, info, "Gagal menghapus '$backend'.") { scsi, p1 ->
+                        runVentoyPersistenceMutation(drive, info, this@MainActivity.getString(R.string.ma_err_delete_persist_fmt, backend)) { scsi, p1 ->
                             VentoyPersistenceEngine.deleteDatFile(scsi, p1, backend, FlashStateHolder::log)
                         }
                     },
@@ -556,7 +556,7 @@ class MainActivity : ComponentActivity() {
                     FlashStateHolder.log("USB: ${drive.displayTitle} aman untuk dicabut.")
                 } catch (e: Exception) {
                     FlashStateHolder.log("USB: Gagal eject (${e.message}).")
-                    FlashStateHolder.setProbeState(drive.deviceId, UsbProbeState.Error(e.message ?: "Gagal eject"))
+                    FlashStateHolder.setProbeState(drive.deviceId, UsbProbeState.Error(e.message ?: getString(R.string.ma_err_eject)))
                 }
             }
         }
@@ -592,7 +592,7 @@ class MainActivity : ComponentActivity() {
                             fsState = FileManagerUiState(
                                 isLoading = false,
                                 partitions = parts,
-                                error = if (parts.isEmpty()) "Tidak ditemukan partisi yang didukung pada drive ini." else "Tidak ada partisi dengan filesystem yang didukung (FAT32/exFAT/NTFS/ext4)."
+                                error = if (parts.isEmpty()) getString(R.string.ma_err_no_partitions_found) else getString(R.string.ma_err_no_supported_fs)
                             )
                             return@use
                         }
@@ -626,7 +626,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal memindai drive USB."
+                    val msg = e.message ?: getString(R.string.ma_err_scan_usb)
                     FlashStateHolder.log("FS ERR: $msg")
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
@@ -658,7 +658,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal membuka folder."
+                    val msg = e.message ?: getString(R.string.ma_err_open_folder)
                     FlashStateHolder.log("FS ERR: $msg")
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
@@ -690,7 +690,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal membuat folder."
+                    val msg = e.message ?: getString(R.string.ma_err_create_folder)
                     FlashStateHolder.log("FS ERR: $msg")
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
@@ -729,7 +729,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal mengganti nama '${entry.name}'."
+                    val msg = e.message ?: getString(R.string.ma_err_rename_fmt, entry.name)
                     FlashStateHolder.log("FS ERR: $msg")
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
@@ -772,7 +772,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal menghapus item yang dipilih."
+                    val msg = e.message ?: getString(R.string.ma_err_delete_items)
                     FlashStateHolder.log("FS ERR: $msg")
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
@@ -801,14 +801,14 @@ class MainActivity : ComponentActivity() {
                             val oldPath = UsbFileManager.joinPath(srcDirPath, entry.name)
                             val newPath = UsbFileManager.joinPath(destDirPath, entry.name)
                             if (entry.isDirectory && UsbFileManager.isSameOrSubPath(oldPath, destDirPath)) {
-                                errMsg = "Tidak dapat memindahkan folder '${entry.name}' ke dalam dirinya sendiri."
+                                errMsg = getString(R.string.ma_err_move_into_self_fmt, entry.name)
                                 break
                             }
                             try {
                                 UsbFileManager.renamePath(scsi, part, oldPath, newPath, FlashStateHolder::log)
                                 moved++
                             } catch (e: Exception) {
-                                errMsg = e.message ?: "Gagal memindahkan '${entry.name}'."
+                                errMsg = e.message ?: getString(R.string.ma_err_move_entry_fmt, entry.name)
                                 break
                             }
                         }
@@ -829,7 +829,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal memindahkan item."
+                    val msg = e.message ?: getString(R.string.ma_err_move_items)
                     FlashStateHolder.log("FS ERR: $msg")
                     fsState = fsState.copy(isLoading = false, error = msg)
                 }
@@ -861,7 +861,7 @@ class MainActivity : ComponentActivity() {
         try {
             startActivity(Intent.createChooser(viewIntent, "Buka ${entry.name}"))
         } catch (_: ActivityNotFoundException) {
-            val msg = "Tidak ada aplikasi yang dapat membuka '${entry.name}' ($mime)."
+            val msg = getString(R.string.ma_err_no_app_open_fmt, entry.name, mime)
             FlashStateHolder.log("FS WARN: $msg")
             fsState = fsState.copy(error = msg)
         }
@@ -883,7 +883,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal memindai partisi Ventoy."
+                    val msg = e.message ?: getString(R.string.ma_err_scan_ventoy_persist)
                     FlashStateHolder.log("PERSIST ERR: $msg")
                     ventoyPersistState = ventoyPersistState.copy(isLoading = false, error = msg)
                 }
@@ -938,7 +938,7 @@ class MainActivity : ComponentActivity() {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    val msg = e.message ?: "Gagal memindai konfigurasi Ventoy."
+                    val msg = e.message ?: getString(R.string.ma_err_scan_ventoy_config)
                     FlashStateHolder.log("VENTOY ERR: $msg")
                     ventoyConfigHubState = ventoyConfigHubState.copy(isLoading = false, error = msg)
                 }

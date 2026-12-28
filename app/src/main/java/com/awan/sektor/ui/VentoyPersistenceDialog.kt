@@ -1,5 +1,8 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Immutable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
@@ -95,6 +98,7 @@ fun VentoyPersistenceDialog(
     onDelete: (backendPath: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val scan = state.scan
     val busy = state.isLoading || isBusy
     val isFat32 = scan?.let { VentoyPersistenceEngine.isFat32(it.partition) } == true
@@ -122,13 +126,13 @@ fun VentoyPersistenceDialog(
     val sanitizedName = VentoyPersistenceEngine.sanitizeDatFileName(fileNameText)
     val matchingExisting = scan?.datFiles?.firstOrNull { it.name.equals(sanitizedName, ignoreCase = true) }
 
-    val validationError = remember(scan, sanitizedName, parsedSizeMb, effectiveLabel, overwriteExisting, matchingExisting) {
+    val validationError = remember(context, scan, sanitizedName, parsedSizeMb, effectiveLabel, overwriteExisting, matchingExisting) {
         if (scan == null) {
-            "Menunggu hasil pemindaian partisi Ventoy..."
+            context.getString(R.string.vp_err_waiting_scan)
         } else if (parsedSizeMb == null || parsedSizeMb <= 0L) {
-            "Masukkan ukuran angka dalam MB."
+            context.getString(R.string.vp_err_invalid_size)
         } else if (matchingExisting != null && !overwriteExisting) {
-            "File /persistence/$sanitizedName sudah ada. Centang timpa atau ganti nama."
+            context.getString(R.string.vp_err_file_exists_fmt, sanitizedName)
         } else {
             val effectiveFree = if (matchingExisting != null && scan.totalBytes > 0L) {
                 scan.freeBytes + matchingExisting.sizeBytes
@@ -174,16 +178,16 @@ fun VentoyPersistenceDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Persistence Wizard (.dat)",
+                            text = stringResource(R.string.vp_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         val subtitle = if (scan != null) {
-                            "${scan.partition.fsLabel} · Bebas ${Formatters.formatBytes(scan.freeBytes)}"
+                            stringResource(R.string.vp_subtitle_fmt, scan.partition.fsLabel, Formatters.formatBytes(scan.freeBytes))
                         } else {
-                            "Memindai partisi Ventoy..."
+                            stringResource(R.string.vp_scanning)
                         }
                         Text(
                             text = subtitle,
@@ -194,10 +198,10 @@ fun VentoyPersistenceDialog(
                         )
                     }
                     IconButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Muat ulang", modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_reload), modifier = Modifier.size(19.dp))
                     }
                     IconButton(onClick = dismiss, enabled = !isBusy, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Tutup", modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close), modifier = Modifier.size(19.dp))
                     }
                 }
 
@@ -218,7 +222,7 @@ fun VentoyPersistenceDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 GlassSegmentedTabs(
-                    titles = listOf("Buat Baru", "Terpasang ($installedCount)"),
+                    titles = listOf(stringResource(R.string.vp_tab_create), stringResource(R.string.vp_tab_installed_fmt, installedCount)),
                     selectedIndex = activeTab,
                     enabled = true,
                     onSelect = { activeTab = it },
@@ -250,11 +254,11 @@ fun VentoyPersistenceDialog(
                             onExpandedChange = { if (!busy) presetExpanded = it }
                         ) {
                             OutlinedTextField(
-                                value = preset.displayName,
+                                value = preset.localizedDisplayName(),
                                 onValueChange = {},
                                 readOnly = true,
                                 enabled = !busy,
-                                label = { Text("Preset Distro") },
+                                label = { Text(stringResource(R.string.iso_persist_distro_preset)) },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = presetExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -268,13 +272,13 @@ fun VentoyPersistenceDialog(
                                     DropdownMenuItem(
                                         text = {
                                             Column {
-                                                Text(p.displayName, style = MaterialTheme.typography.bodyMedium)
+                                                Text(p.localizedDisplayName(), style = MaterialTheme.typography.bodyMedium)
                                                 val meta = if (p == VentoyPersistencePreset.CUSTOM) {
-                                                    "Atur label & persistence.conf sendiri"
+                                                    stringResource(R.string.vp_meta_custom)
                                                 } else if (p.createPersistenceConf) {
-                                                    "Label: ${p.volumeLabel} · + /persistence.conf"
+                                                    stringResource(R.string.vp_meta_label_conf_fmt, p.volumeLabel)
                                                 } else {
-                                                    "Label: ${p.volumeLabel}"
+                                                    stringResource(R.string.common_label_inline_fmt, p.volumeLabel)
                                                 }
                                                 Text(
                                                     meta,
@@ -301,7 +305,7 @@ fun VentoyPersistenceDialog(
                                 onValueChange = { customLabel = it.take(16) },
                                 enabled = !busy,
                                 singleLine = true,
-                                label = { Text("Label Volume ext4 (maks. 16)") },
+                                label = { Text(stringResource(R.string.vp_custom_label)) },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -310,19 +314,19 @@ fun VentoyPersistenceDialog(
                                     onCheckedChange = { customConf = it },
                                     enabled = !busy
                                 )
-                                Text("Buat /persistence.conf (berisi \"/ union\")", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.vp_create_conf_cb), style = MaterialTheme.typography.bodySmall)
                             }
                         } else {
                             val hint = if (effectiveConf) {
-                                "Label ext4: \"$effectiveLabel\" · otomatis membuat /persistence.conf (\"/ union\")."
+                                stringResource(R.string.vp_hint_label_conf_fmt, effectiveLabel)
                             } else {
-                                "Label ext4: \"$effectiveLabel\"."
+                                stringResource(R.string.vp_hint_label_fmt, effectiveLabel)
                             }
                             Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
                         // Size quick chips
-                        Text("Ukuran File Persistensi", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.vp_size_title), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             QUICK_SIZES_ROW1.forEach { (mb, label) ->
                                 val selected = parsedSizeMb == mb
@@ -347,12 +351,12 @@ fun VentoyPersistenceDialog(
                             onValueChange = { v -> sizeMbText = v.filter { it.isDigit() }.take(6) },
                             enabled = !busy,
                             singleLine = true,
-                            label = { Text("Ukuran Kustom (MB)") },
+                            label = { Text(stringResource(R.string.vp_custom_size_label)) },
                             supportingText = {
                                 val helper = if (isFat32) {
-                                    "Batas FAT32: maks. ${VentoyPersistenceEngine.FAT32_SAFE_MAX_MB} MB (< 4 GB)."
+                                    stringResource(R.string.vp_fat32_limit_fmt, VentoyPersistenceEngine.FAT32_SAFE_MAX_MB)
                                 } else {
-                                    "1024 MB = 1 GB · Minimal 16 MB, maksimal 65536 MB."
+                                    stringResource(R.string.vp_size_hint)
                                 }
                                 Text(helper)
                             },
@@ -367,12 +371,12 @@ fun VentoyPersistenceDialog(
                             onExpandedChange = { if (!busy) isoExpanded = it }
                         ) {
                             OutlinedTextField(
-                                value = selectedIso ?: "— Jangan tautkan dulu —",
+                                value = selectedIso ?: stringResource(R.string.vp_no_link_yet),
                                 onValueChange = {},
                                 readOnly = true,
                                 enabled = !busy,
                                 singleLine = true,
-                                label = { Text("Tautkan ke ISO (${isoList.size} ditemukan)") },
+                                label = { Text(stringResource(R.string.vp_link_iso_label_fmt, isoList.size)) },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = isoExpanded) },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -383,7 +387,7 @@ fun VentoyPersistenceDialog(
                                 onDismissRequest = { isoExpanded = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("— Jangan tautkan dulu —") },
+                                    text = { Text(stringResource(R.string.vp_no_link_yet)) },
                                     onClick = {
                                         selectedIso = null
                                         isoExpanded = false
@@ -424,9 +428,9 @@ fun VentoyPersistenceDialog(
                             },
                             enabled = !busy,
                             singleLine = true,
-                            label = { Text("Nama File di /persistence/") },
+                            label = { Text(stringResource(R.string.vp_filename_label)) },
                             supportingText = {
-                                Text("Tujuan: /persistence/$sanitizedName", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                Text(stringResource(R.string.vp_filename_dest_fmt, sanitizedName), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -437,7 +441,7 @@ fun VentoyPersistenceDialog(
                                 onCheckedChange = { overwriteExisting = it },
                                 enabled = !busy
                             )
-                            Text("Timpa jika file .dat sudah ada", style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.vp_overwrite_cb), style = MaterialTheme.typography.bodySmall)
                         }
 
                         if (selectedIso != null) {
@@ -447,7 +451,7 @@ fun VentoyPersistenceDialog(
                                     onCheckedChange = { autoSelect = it },
                                     enabled = !busy
                                 )
-                                Text("Pilih otomatis saat boot (autosel)", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.vp_autosel_cb), style = MaterialTheme.typography.bodySmall)
                             }
                         }
 
@@ -467,7 +471,7 @@ fun VentoyPersistenceDialog(
 
                         if (scan != null && datFiles.isEmpty() && orphanLinks.isEmpty()) {
                             Text(
-                                text = "Belum ada file persistensi di /persistence/ maupun tautan di /ventoy/ventoy.json.",
+                                text = stringResource(R.string.vp_empty_installed),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(vertical = 12.dp)
@@ -491,7 +495,7 @@ fun VentoyPersistenceDialog(
 
                         if (orphanLinks.isNotEmpty()) {
                             Text(
-                                text = "Tautan lain di ventoy.json",
+                                text = stringResource(R.string.vp_other_links),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(top = 4.dp)
@@ -514,7 +518,7 @@ fun VentoyPersistenceDialog(
                                         TextButton(
                                             onClick = { onUnlink(link.backendPath, link.imagePath) },
                                             enabled = !busy
-                                        ) { Text("Lepas", fontSize = 12.sp) }
+                                        ) { Text(stringResource(R.string.vp_unlink), fontSize = 12.sp) }
                                     }
                                 }
                             }
@@ -531,7 +535,7 @@ fun VentoyPersistenceDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = dismiss, enabled = !isBusy) {
-                        Text(if (activeTab == 0) "Batal" else "Tutup")
+                        Text(stringResource(if (activeTab == 0) R.string.common_cancel else R.string.common_close))
                     }
                     if (activeTab == 0) {
                         Button(
@@ -550,7 +554,7 @@ fun VentoyPersistenceDialog(
                             },
                             enabled = !busy && validationError == null && sizeBytes > 0L
                         ) {
-                            Text("Buat & Simpan")
+                            Text(stringResource(R.string.vp_btn_create_save))
                         }
                     }
                 }
@@ -574,9 +578,9 @@ fun VentoyPersistenceDialog(
     pendingDelete?.let { dat ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Hapus File Persistensi?") },
+            title = { Text(stringResource(R.string.vp_delete_title)) },
             text = {
-                Text("File '${dat.path}' (${Formatters.formatBytes(dat.sizeBytes)}) dan seluruh tautannya di /ventoy/ventoy.json akan dihapus permanen.")
+                Text(stringResource(R.string.vp_delete_body_fmt, dat.path, Formatters.formatBytes(dat.sizeBytes)))
             },
             confirmButton = {
                 Button(
@@ -585,10 +589,10 @@ fun VentoyPersistenceDialog(
                         onDelete(dat.path)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Hapus") }
+                ) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Batal") }
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -657,7 +661,7 @@ private fun DatFileCard(
             }
             if (links.isEmpty()) {
                 Text(
-                    text = "Belum ditautkan ke ISO",
+                    text = stringResource(R.string.vp_not_linked),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -683,7 +687,7 @@ private fun DatFileCard(
                             enabled = enabled,
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier.height(26.dp)
-                        ) { Text("Lepas", fontSize = 11.sp) }
+                        ) { Text(stringResource(R.string.vp_unlink), fontSize = 11.sp) }
                     }
                 }
             }
@@ -694,7 +698,7 @@ private fun DatFileCard(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(30.dp)
                 ) {
-                    Text(if (links.isEmpty()) "Tautkan" else "Ubah ISO", fontSize = 12.sp)
+                    Text(stringResource(if (links.isEmpty()) R.string.vp_link else R.string.vp_change_iso), fontSize = 12.sp)
                 }
                 TextButton(
                     onClick = onDelete,
@@ -702,7 +706,7 @@ private fun DatFileCard(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                     modifier = Modifier.height(30.dp)
                 ) {
-                    Text("Hapus", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.common_delete), fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -724,7 +728,7 @@ private fun RelinkIsoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Tautkan ke ISO") },
+        title = { Text(stringResource(R.string.vp_relink_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(backendPath, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
@@ -733,11 +737,11 @@ private fun RelinkIsoDialog(
                     onExpandedChange = { expanded = it }
                 ) {
                     OutlinedTextField(
-                        value = chosen.ifEmpty { "Tidak ada ISO ditemukan" },
+                        value = chosen.ifEmpty { stringResource(R.string.vp_no_iso_found) },
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Pilih File ISO") },
+                        label = { Text(stringResource(R.string.vp_pick_iso_label)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -757,17 +761,17 @@ private fun RelinkIsoDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = autoSelect, onCheckedChange = { autoSelect = it })
-                    Text("Pilih otomatis saat boot (autosel)", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.vp_autosel_cb), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
             Button(onClick = { onConfirm(chosen, autoSelect) }, enabled = chosen.isNotBlank()) {
-                Text("Simpan")
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Batal") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         }
     )
 }

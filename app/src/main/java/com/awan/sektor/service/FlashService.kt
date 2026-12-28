@@ -1,5 +1,6 @@
 package com.awan.sektor.service
 
+import com.awan.sektor.R
 import com.awan.sektor.LocaleHelper
 import android.app.Notification
 import android.app.NotificationChannel
@@ -443,7 +444,7 @@ class FlashService : Service() {
                         customLabel = intent.getStringExtra(EXTRA_PERSIST_LABEL) ?: preset.defaultLabel
                     )
                 } else null
-                startForegroundWithNotification("Menyiapkan drive USB...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_usb), 0, indeterminate = true)
                 beginFlashing(deviceId, Uri.parse(uriStr), verifyMode, highSpeed, persistence)
             }
             ACTION_FORMAT -> {
@@ -470,7 +471,7 @@ class FlashService : Service() {
                 val label = intent.getStringExtra(EXTRA_FORMAT_LABEL) ?: ""
                 val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
                 val req = FormatRequest(op, scheme, fs, cluster, align4k, label)
-                startForegroundWithNotification("Menyiapkan format USB...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_format), 0, indeterminate = true)
                 beginFormatting(deviceId, req, highSpeed)
             }
             ACTION_VENTOY -> {
@@ -497,7 +498,7 @@ class FlashService : Service() {
                 val align4k = intent.getBooleanExtra(EXTRA_FORMAT_ALIGN4K, true)
                 val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
                 val req = VentoyRequest(op, scheme, targetFs, cluster, sb, align4k)
-                startForegroundWithNotification("Menyiapkan Ventoy (${op.label})...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_ventoy_fmt, op.localizedLabel()), 0, indeterminate = true)
                 beginVentoy(deviceId, req, highSpeed)
             }
             ACTION_WINDOWS_ISO -> {
@@ -525,7 +526,7 @@ class FlashService : Service() {
                     localUsername = intent.getStringExtra(EXTRA_WIN_LOCAL_USER) ?: ""
                 )
                 val highSpeed = intent.getBooleanExtra(EXTRA_HIGH_SPEED, false)
-                startForegroundWithNotification("Menyiapkan USB Windows...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_windows), 0, indeterminate = true)
                 beginWindowsIso(deviceId, Uri.parse(uriStr), req, highSpeed)
             }
             ACTION_FS_IMPORT, ACTION_FS_EXPORT -> {
@@ -551,12 +552,12 @@ class FlashService : Service() {
                         ?.mapNotNull { runCatching { Uri.parse(it) }.getOrNull() }
                         ?.takeIf { it.isNotEmpty() }
                         ?: listOf(Uri.parse(uriStr))
-                    val notifTitle = if (uriList.size > 1) "Menyalin ${uriList.size} file ke USB..." else "Menyalin file ke USB..."
+                    val notifTitle = if (uriList.size > 1) getString(R.string.fs_prep_copy_multi_fmt, uriList.size) else getString(R.string.fs_prep_copy_single)
                     startForegroundWithNotification(notifTitle, 0, indeterminate = true)
                     beginFsImportMultiple(deviceId, part, fsPath, uriList, highSpeed)
                 } else {
                     val expectedBytes = intent.getLongExtra(EXTRA_FS_TOTAL_BYTES, 0L)
-                    startForegroundWithNotification("Mengekspor file dari USB...", 0, indeterminate = true)
+                    startForegroundWithNotification(getString(R.string.fs_prep_export), 0, indeterminate = true)
                     beginFsExport(deviceId, part, fsPath, expectedBytes, Uri.parse(uriStr), highSpeed)
                 }
             }
@@ -585,7 +586,7 @@ class FlashService : Service() {
                     cookie = intent.getStringExtra(EXTRA_DL_COOKIE) ?: "",
                     referer = intent.getStringExtra(EXTRA_DL_REFERER) ?: ""
                 )
-                startForegroundWithNotification("Menghubungkan ke server unduhan...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_download), 0, indeterminate = true)
                 beginFsDownload(deviceId, part, fsPath, req, highSpeed)
             }
             ACTION_FS_COPY_INTERNAL -> {
@@ -612,7 +613,7 @@ class FlashService : Service() {
                     return START_NOT_STICKY
                 }
                 val part = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
-                startForegroundWithNotification("Menyiapkan penyalinan di USB...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_copy_internal), 0, indeterminate = true)
                 beginFsCopyInternal(deviceId, part, srcDir, names, isDirs, sizes, destDir, highSpeed)
             }
             ACTION_VENTOY_CREATE_PERSIST -> {
@@ -647,7 +648,7 @@ class FlashService : Service() {
                     overwriteExisting = overwrite,
                     autoSelect = autoSelect
                 )
-                startForegroundWithNotification("Menyiapkan file persistensi Ventoy...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_persist), 0, indeterminate = true)
                 beginVentoyCreatePersistence(deviceId, fallbackPart, req, highSpeed)
             }
             ACTION_VENTOY_INSTALL_THEME -> {
@@ -668,7 +669,7 @@ class FlashService : Service() {
                     return START_NOT_STICKY
                 }
                 val fallbackPart = UsbPartitionInfo(1, startLba, sectorCount, fsType, fsLabel)
-                startForegroundWithNotification("Memasang tema GRUB2 Ventoy...", 0, indeterminate = true)
+                startForegroundWithNotification(getString(R.string.fs_prep_theme), 0, indeterminate = true)
                 beginVentoyInstallTheme(deviceId, fallbackPart, Uri.parse(uriStr), activate, highSpeed)
             }
             ACTION_CANCEL -> {
@@ -694,7 +695,7 @@ class FlashService : Service() {
 
             FlashStateHolder.log("=== MULAI SESI FLASH (verify=${verifyMode.label}, highSpeed=$highSpeed) ===")
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Membuka file ISO dan inisialisasi USB...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_msg_open_iso))
             }
 
             val usbDevice = driveManager.findDeviceById(deviceId)
@@ -741,14 +742,14 @@ class FlashService : Service() {
                             FlashPhase.PERSISTENCE -> FlashStatus.FORMATTING
                         }
                         val msg = when (progress.phase) {
-                            FlashPhase.WRITING -> "Menulis ke USB..."
-                            FlashPhase.SYNCING -> "Menyinkronkan cache..."
+                            FlashPhase.WRITING -> getString(R.string.fs_msg_writing_usb)
+                            FlashPhase.SYNCING -> getString(R.string.fs_msg_syncing_cache)
                             FlashPhase.VERIFYING -> if (verifyMode == VerifyMode.FULL) {
-                                "Memverifikasi seluruh image..."
+                                getString(R.string.fs_msg_verify_full)
                             } else {
-                                "Memverifikasi 4 MB pertama..."
+                                getString(R.string.fs_msg_verify_4mb)
                             }
-                            FlashPhase.PERSISTENCE -> "Membuat partisi persisten ext4..."
+                            FlashPhase.PERSISTENCE -> getString(R.string.fs_msg_persist_ext4)
                         }
                         FlashStateHolder.updateState {
                             it.copy(
@@ -769,14 +770,14 @@ class FlashService : Service() {
                                 ((progress.bytesProcessed * 100) / progress.totalBytes).toInt().coerceIn(0, 100)
                             } else 0
                             val notifText = if (progress.phase == FlashPhase.SYNCING) {
-                                "Menyimpan cache ke drive USB..."
+                                getString(R.string.fs_notif_syncing)
                             } else if (progress.phase == FlashPhase.PERSISTENCE) {
-                                "Membuat partisi persisten ext4... $pct%"
+                                getString(R.string.fs_notif_persist_fmt, pct)
                             } else {
                                 String.format(
                                     Locale.US,
                                     "%s %d%% (%.1f MB/s)",
-                                    if (progress.phase == FlashPhase.VERIFYING) "Verifikasi" else "Menulis",
+                                    getString(if (progress.phase == FlashPhase.VERIFYING) R.string.progress_verifying else R.string.fs_phase_writing_short),
                                     pct,
                                     progress.speedMBps
                                 )
@@ -817,7 +818,7 @@ class FlashService : Service() {
                     etaSeconds = 0L,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "Selesai! Flashdisk/SD card aman dicabut.",
+                    message = getString(R.string.fs_done_flash_msg),
                     errorMessage = null
                 )
             }
@@ -825,7 +826,7 @@ class FlashService : Service() {
             FlashStateHolder.notifyFsChanged()
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
-                buildNotification("Flash selesai! ($summary)", 100, indeterminate = false, ongoing = false)
+                buildNotification(getString(R.string.fs_done_flash_notif_fmt, summary), 100, indeterminate = false, ongoing = false)
             )
         }
     }
@@ -840,7 +841,7 @@ class FlashService : Service() {
                     "align4k=${request.align4k}) ==="
             )
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan drive USB...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_prep_usb))
             }
 
             val usbDevice = driveManager.findDeviceById(deviceId)
@@ -887,14 +888,14 @@ class FlashService : Service() {
 
             val elapsedSec = maxOf(1L, ((System.nanoTime() - startNs) / 1_000_000_000L))
             val summary = if (request.operation == FormatOperation.WIPE_ONLY) {
-                "Wipe 1 MB selesai · ${Formatters.formatEta(elapsedSec)}"
+                getString(R.string.fs_summary_wipe_fmt, Formatters.formatEta(elapsedSec))
             } else {
                 "${request.scheme.name} · ${request.filesystem.label} · ${Formatters.formatEta(elapsedSec)}"
             }
             val doneMsg = if (request.operation == FormatOperation.WIPE_ONLY) {
-                "Tabel partisi berhasil dihapus!"
+                getString(R.string.fs_done_wipe_msg)
             } else {
-                "Format selesai! Cabut & colok ulang agar terbaca OS."
+                getString(R.string.fs_done_format_msg)
             }
             FlashStateHolder.updateState {
                 it.copy(
@@ -921,7 +922,7 @@ class FlashService : Service() {
             var lastNotifNs = startNs - 400_000_000L
             FlashStateHolder.log("=== MULAI VENTOY ${request.operation.name} ===")
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan drive USB...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_prep_usb))
             }
 
             val usbDevice = driveManager.findDeviceById(deviceId)
@@ -978,15 +979,15 @@ class FlashService : Service() {
             val (summary, doneMsg) = when (request.operation) {
                 VentoyOperation.INSTALL -> Pair(
                     "Ventoy $verLabel · ${request.scheme.name} · ${request.filesystem.label} · ${Formatters.formatEta(elapsedSec)}",
-                    "Ventoy terinstal! Cabut & colok ulang untuk menyalin ISO."
+                    getString(R.string.fs_done_ventoy_install)
                 )
                 VentoyOperation.UPDATE -> Pair(
-                    "Diperbarui ke $verLabel · ${Formatters.formatEta(elapsedSec)}",
-                    "Ventoy diperbarui! File ISO tetap aman."
+                    getString(R.string.fs_summary_ventoy_update_fmt, verLabel, Formatters.formatEta(elapsedSec)),
+                    getString(R.string.fs_done_ventoy_update)
                 )
                 VentoyOperation.CLEAN -> Pair(
-                    "Ventoy dibersihkan · ${Formatters.formatEta(elapsedSec)}",
-                    "Ventoy dihapus. Format drive di tab Format agar terbaca lagi."
+                    getString(R.string.fs_summary_ventoy_clean_fmt, Formatters.formatEta(elapsedSec)),
+                    getString(R.string.fs_done_ventoy_clean)
                 )
             }
             FlashStateHolder.updateState {
@@ -1021,7 +1022,7 @@ class FlashService : Service() {
             var extractedTotal = 0L
             FlashStateHolder.log("=== MULAI BUAT USB WINDOWS (${request.scheme.name}, NTFS + UEFI:NTFS) ===")
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Membuka ISO Windows & inisialisasi USB...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_msg_open_win_iso))
             }
 
             val usbDevice = driveManager.findDeviceById(deviceId)
@@ -1100,7 +1101,7 @@ class FlashService : Service() {
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "USB Windows selesai! Siap boot via UEFI.",
+                    message = getString(R.string.fs_done_windows_msg),
                     errorMessage = null
                 )
             }
@@ -1108,7 +1109,7 @@ class FlashService : Service() {
             FlashStateHolder.notifyFsChanged()
             notificationManager.notify(
                 NOTIFICATION_ID + 1,
-                buildNotification("USB Windows selesai! ($summary)", 100, indeterminate = false, ongoing = false)
+                buildNotification(getString(R.string.fs_done_windows_notif_fmt, summary), 100, indeterminate = false, ongoing = false)
             )
         }
     }
@@ -1124,7 +1125,7 @@ class FlashService : Service() {
             val startNs = System.nanoTime()
             var lastNotifNs = startNs - 400_000_000L
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan penyalinan ke USB...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_msg_prep_copy))
             }
             val usbDevice = driveManager.findDeviceById(deviceId)
                 ?: throw IOException("Perangkat USB tidak lagi terhubung.")
@@ -1166,14 +1167,14 @@ class FlashService : Service() {
                                     customFraction = null,
                                     speedMBps = speed,
                                     etaSeconds = eta,
-                                    message = "Menyalin $prefix$fileName"
+                                    message = getString(R.string.fs_msg_copying_fmt, prefix, fileName)
                                 )
                             }
                             if (now - lastNotifNs >= 500_000_000L) {
                                 val pct = if (grandTotalBytes > 0L) ((overallDone * 100L) / grandTotalBytes).toInt().coerceIn(0, 100) else 0
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
-                                    buildNotification("Menyalin $prefix$fileName ($pct%)", pct, false)
+                                    buildNotification(getString(R.string.fs_notif_copying_fmt, prefix, fileName, pct), pct, false)
                                 )
                                 lastNotifNs = now
                             }
@@ -1184,9 +1185,9 @@ class FlashService : Service() {
             }
 
             val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
-            val labelPart = if (count == 1) fileInfos.first().displayName else "$count file"
+            val labelPart = if (count == 1) fileInfos.first().displayName else getString(R.string.fs_count_files_fmt, count)
             val summary = "$labelPart · ${Formatters.formatBytes(grandTotalBytes)} · ${Formatters.formatEta(elapsedSec)}"
-            val doneMsg = if (count == 1) "File berhasil disalin ke USB!" else "$count file berhasil disalin ke USB!"
+            val doneMsg = if (count == 1) getString(R.string.fs_done_copy_single) else getString(R.string.fs_done_copy_multi_fmt, count)
             FlashStateHolder.updateState {
                 it.copy(
                     status = FlashStatus.DONE,
@@ -1199,7 +1200,7 @@ class FlashService : Service() {
             }
             FlashStateHolder.notifyFsChanged()
             FlashStateHolder.log("FS: Selesai menyalin $labelPart ($summary)")
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Salin selesai: $labelPart", 100, false, false))
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification(getString(R.string.fs_notif_copy_done_fmt, labelPart), 100, false, false))
         }
     }
 
@@ -1216,7 +1217,7 @@ class FlashService : Service() {
             var lastNotifNs = startNs - 400_000_000L
             val fileName = srcFilePath.substringAfterLast('/')
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Menyiapkan ekspor dari USB...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_msg_prep_export))
             }
             val usbDevice = driveManager.findDeviceById(deviceId)
                 ?: throw IOException("Perangkat USB tidak lagi terhubung.")
@@ -1244,12 +1245,12 @@ class FlashService : Service() {
                                 customFraction = null,
                                 speedMBps = speed,
                                 etaSeconds = eta,
-                                message = "Mengekspor: $fileName"
+                                message = getString(R.string.fs_msg_exporting_fmt, fileName)
                             )
                         }
                         if (now - lastNotifNs >= 500_000_000L) {
                             val pct = if (total > 0L) ((done * 100L) / total).toInt().coerceIn(0, 100) else 0
-                            notificationManager.notify(NOTIFICATION_ID, buildNotification("Mengekspor $fileName ($pct%)", pct, false))
+                            notificationManager.notify(NOTIFICATION_ID, buildNotification(getString(R.string.fs_notif_exporting_fmt, fileName, pct), pct, false))
                             lastNotifNs = now
                         }
                     }
@@ -1265,12 +1266,12 @@ class FlashService : Service() {
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "File berhasil diekspor ke HP!",
+                    message = getString(R.string.fs_done_export_msg),
                     errorMessage = null
                 )
             }
             FlashStateHolder.log("FS: Selesai mengekspor '$fileName' ($summary)")
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Ekspor selesai: $fileName", 100, false, false))
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification(getString(R.string.fs_notif_export_done_fmt, fileName), 100, false, false))
         }
     }
 
@@ -1285,7 +1286,7 @@ class FlashService : Service() {
             val startNs = System.nanoTime()
             var lastNotifNs = startNs - 400_000_000L
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Menghubungkan ke server...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_msg_connecting))
             }
             val usbDevice = driveManager.findDeviceById(deviceId)
                 ?: throw IOException("Perangkat USB tidak lagi terhubung.")
@@ -1320,7 +1321,7 @@ class FlashService : Service() {
                         totalBytes = if (totalBytes > 0L) totalBytes else 0L,
                         isoTotalBytes = if (totalBytes > 0L) totalBytes else 0L,
                         customFraction = null,
-                        message = "Mengunduh: $fileName"
+                        message = getString(R.string.fs_msg_downloading_fmt, fileName)
                     )
                 }
 
@@ -1366,7 +1367,7 @@ class FlashService : Service() {
                                 customFraction = null,
                                 speedMBps = speed,
                                 etaSeconds = eta,
-                                message = "Mengunduh: $fileName"
+                                message = getString(R.string.fs_msg_downloading_fmt, fileName)
                             )
                         }
                         if (now - lastNotifNs >= 500_000_000L) {
@@ -1374,12 +1375,12 @@ class FlashService : Service() {
                                 val pct = ((done * 100L) / knownTotal).toInt().coerceIn(0, 100)
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
-                                    buildNotification(String.format(Locale.US, "Mengunduh %s (%d%% · %.1f MB/s)", fileName, pct, speed), pct, false)
+                                    buildNotification(getString(R.string.fs_notif_downloading_pct_fmt, fileName, pct, speed), pct, false)
                                 )
                             } else {
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
-                                    buildNotification(String.format(Locale.US, "Mengunduh %s (%s · %.1f MB/s)", fileName, Formatters.formatBytes(done), speed), 0, true)
+                                    buildNotification(getString(R.string.fs_notif_downloading_bytes_fmt, fileName, Formatters.formatBytes(done), speed), 0, true)
                                 )
                             }
                             lastNotifNs = now
@@ -1402,13 +1403,13 @@ class FlashService : Service() {
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "Unduhan selesai & tersimpan di USB!",
+                    message = getString(R.string.fs_done_download_msg),
                     errorMessage = null
                 )
             }
             FlashStateHolder.notifyFsChanged()
             FlashStateHolder.log("DL: Selesai mengunduh '$fileName' ($summary)")
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Unduhan selesai: $fileName", 100, false, false))
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification(getString(R.string.fs_notif_download_done_fmt, fileName), 100, false, false))
         }
     }
 
@@ -1426,7 +1427,7 @@ class FlashService : Service() {
             val startNs = System.nanoTime()
             var lastNotifNs = startNs - 400_000_000L
             FlashStateHolder.updateState {
-                FlashUiState(status = FlashStatus.PREPARING, message = "Menghitung file yang akan disalin...")
+                FlashUiState(status = FlashStatus.PREPARING, message = getString(R.string.fs_msg_counting_files))
             }
             val usbDevice = driveManager.findDeviceById(deviceId)
                 ?: throw IOException("Perangkat USB tidak lagi terhubung.")
@@ -1503,7 +1504,7 @@ class FlashService : Service() {
                             totalBytes = grandTotalBytes,
                             isoTotalBytes = grandTotalBytes,
                             customFraction = if (grandTotalBytes == 0L) (idx.toFloat() / maxOf(1, totalFiles)) else null,
-                            message = "Menyalin $prefix$fileName"
+                            message = getString(R.string.fs_msg_copying_fmt, prefix, fileName)
                         )
                     }
                     UsbFileManager.copyFile(botDevice, partition, srcPath, dstPath, FlashStateHolder::log) { done ->
@@ -1523,14 +1524,14 @@ class FlashService : Service() {
                                 customFraction = null,
                                 speedMBps = speed,
                                 etaSeconds = eta,
-                                message = "Menyalin $prefix$fileName"
+                                message = getString(R.string.fs_msg_copying_fmt, prefix, fileName)
                             )
                         }
                         if (now - lastNotifNs >= 500_000_000L) {
                             val pct = if (grandTotalBytes > 0L) ((overallDone * 100L) / grandTotalBytes).toInt().coerceIn(0, 100) else 0
                             notificationManager.notify(
                                 NOTIFICATION_ID,
-                                buildNotification("Menyalin $prefix$fileName ($pct%)", pct, false)
+                                buildNotification(getString(R.string.fs_notif_copying_fmt, prefix, fileName, pct), pct, false)
                             )
                             lastNotifNs = now
                         }
@@ -1540,7 +1541,7 @@ class FlashService : Service() {
             }
 
             val elapsedSec = maxOf(1L, (System.nanoTime() - startNs) / 1_000_000_000L)
-            val labelPart = if (names.size == 1) names.first() else "${names.size} item"
+            val labelPart = if (names.size == 1) names.first() else getString(R.string.fm_items_count_fmt, names.size)
             val summary = "$labelPart · ${Formatters.formatBytes(grandTotalBytes)} · ${Formatters.formatEta(elapsedSec)}"
             FlashStateHolder.updateState {
                 it.copy(
@@ -1548,13 +1549,13 @@ class FlashService : Service() {
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "Berhasil disalin ke $destDirPath!",
+                    message = getString(R.string.fs_done_copy_internal_fmt, destDirPath),
                     errorMessage = null
                 )
             }
             FlashStateHolder.notifyFsChanged()
             FlashStateHolder.log("FS: Selesai salin internal $labelPart ($summary)")
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Salin selesai: $labelPart", 100, false, false))
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification(getString(R.string.fs_notif_copy_done_fmt, labelPart), 100, false, false))
         }
     }
 
@@ -1573,7 +1574,7 @@ class FlashService : Service() {
             FlashStateHolder.updateState {
                 FlashUiState(
                     status = FlashStatus.PREPARING,
-                    message = "Menyiapkan $displayName (${Formatters.formatBytes(request.sizeBytes)})..."
+                    message = getString(R.string.fs_msg_prep_persist_fmt, displayName, Formatters.formatBytes(request.sizeBytes))
                 )
             }
             val usbDevice = driveManager.findDeviceById(deviceId)
@@ -1657,14 +1658,14 @@ class FlashService : Service() {
                                 customFraction = null,
                                 speedMBps = speed,
                                 etaSeconds = eta,
-                                message = "Menulis /persistence/$displayName"
+                                message = getString(R.string.fs_msg_writing_persist_fmt, displayName)
                             )
                         }
                         if (now - lastNotifNs >= 500_000_000L) {
                             val pct = if (total > 0L) ((clamped * 100L) / total).toInt().coerceIn(0, 100) else 0
                             notificationManager.notify(
                                 NOTIFICATION_ID,
-                                buildNotification("Menulis $displayName ($pct%)", pct, false)
+                                buildNotification(getString(R.string.fs_notif_writing_fmt, displayName, pct), pct, false)
                             )
                             lastNotifNs = now
                         }
@@ -1680,13 +1681,13 @@ class FlashService : Service() {
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "File persistensi siap digunakan!",
+                    message = getString(R.string.fs_done_persist_msg),
                     errorMessage = null
                 )
             }
             FlashStateHolder.notifyFsChanged()
             FlashStateHolder.log("PERSIST: Selesai ($summary)")
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Persistensi siap: $displayName", 100, false, false))
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification(getString(R.string.fs_notif_persist_done_fmt, displayName), 100, false, false))
         }
     }
 
@@ -1706,7 +1707,7 @@ class FlashService : Service() {
             FlashStateHolder.updateState {
                 FlashUiState(
                     status = FlashStatus.PREPARING,
-                    message = "Membaca arsip tema $archiveName..."
+                    message = getString(R.string.fs_msg_reading_theme_fmt, archiveName)
                 )
             }
             val usbDevice = driveManager.findDeviceById(deviceId)
@@ -1758,14 +1759,14 @@ class FlashService : Service() {
                                     customFraction = frac,
                                     speedMBps = speed,
                                     etaSeconds = 0L,
-                                    message = "Tema ($filesDone/$totalFiles): $currentName"
+                                    message = getString(R.string.fs_msg_theme_progress_fmt, filesDone, totalFiles, currentName)
                                 )
                             }
                             if (now - lastNotifNs >= 500_000_000L) {
                                 val pct = (frac * 100f).toInt().coerceIn(0, 100)
                                 notificationManager.notify(
                                     NOTIFICATION_ID,
-                                    buildNotification("Memasang tema ($filesDone/$totalFiles) $pct%", pct, false)
+                                    buildNotification(getString(R.string.fs_notif_theme_progress_fmt, filesDone, totalFiles, pct), pct, false)
                                 )
                                 lastNotifNs = now
                             }
@@ -1782,12 +1783,12 @@ class FlashService : Service() {
                     customFraction = 1f,
                     elapsedSeconds = elapsedSec,
                     doneSummary = summary,
-                    message = "Tema '${installed.name}' terpasang!",
+                    message = getString(R.string.fs_done_theme_msg_fmt, installed.name),
                     errorMessage = null
                 )
             }
             FlashStateHolder.notifyFsChanged()
-            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification("Tema terpasang: ${installed.name}", 100, false, false))
+            notificationManager.notify(NOTIFICATION_ID + 1, buildNotification(getString(R.string.fs_notif_theme_done_fmt, installed.name), 100, false, false))
         }
     }
 
@@ -1808,7 +1809,7 @@ class FlashService : Service() {
                         customFraction = null,
                         speedMBps = 0.0,
                         etaSeconds = 0L,
-                        message = "Dibatalkan. Data di drive USB mungkin tidak lengkap."
+                        message = getString(R.string.fs_cancelled_msg)
                     )
                 }
             } catch (e: Throwable) {
@@ -1820,13 +1821,13 @@ class FlashService : Service() {
                         customFraction = null,
                         speedMBps = 0.0,
                         etaSeconds = 0L,
-                        message = "Terjadi kesalahan saat memproses USB.",
+                        message = getString(R.string.fs_error_generic_msg),
                         errorMessage = errMsg
                     )
                 }
                 notificationManager.notify(
                     NOTIFICATION_ID + 1,
-                    buildNotification("Gagal: $errMsg", 0, indeterminate = false, ongoing = false)
+                    buildNotification(getString(R.string.fs_notif_failed_fmt, errMsg), 0, indeterminate = false, ongoing = false, isError = true)
                 )
             } finally {
                 if (wakeLock.isHeld) {
@@ -1852,7 +1853,8 @@ class FlashService : Service() {
         text: String,
         progress: Int,
         indeterminate: Boolean,
-        ongoing: Boolean = true
+        ongoing: Boolean = true,
+        isError: Boolean = false
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java)
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -1860,13 +1862,13 @@ class FlashService : Service() {
 
         val smallIcon = when {
             ongoing -> android.R.drawable.stat_sys_download
-            text.startsWith("Gagal:") -> android.R.drawable.stat_notify_error
+            isError -> android.R.drawable.stat_notify_error
             else -> android.R.drawable.stat_sys_download_done
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(smallIcon)
-            .setContentTitle("Sektor")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setContentIntent(pendingIntent)
             .setOngoing(ongoing)
@@ -1878,7 +1880,7 @@ class FlashService : Service() {
                         action = ACTION_CANCEL
                     }
                     val cancelPendingIntent = PendingIntent.getService(this@FlashService, 1, cancelIntent, pendingFlags)
-                    addAction(android.R.drawable.ic_menu_close_clear_cancel, "Batalkan", cancelPendingIntent)
+                    addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.common_cancel_action), cancelPendingIntent)
                 } else {
                     setAutoCancel(true)
                 }
@@ -1886,13 +1888,21 @@ class FlashService : Service() {
             .build()
     }
 
+    private fun VentoyOperation.localizedLabel(): String = getString(
+        when (this) {
+            VentoyOperation.INSTALL -> R.string.ventoy_btn_install
+            VentoyOperation.UPDATE -> R.string.ventoy_btn_update
+            VentoyOperation.CLEAN -> R.string.ventoy_btn_clean
+        }
+    )
+
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Proses Flashing USB",
+            getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Menampilkan progres penulisan dan format drive USB OTG."
+            description = getString(R.string.notif_channel_desc)
         }
         notificationManager.createNotificationChannel(channel)
     }

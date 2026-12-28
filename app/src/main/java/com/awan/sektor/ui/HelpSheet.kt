@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -525,7 +527,7 @@ fun ContextualHelpSheet(
                         // 3. Cara menggunakannya (numbered steps card)
                         if (guide.steps.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HelpSectionTitle("Cara menggunakannya")
+                                HelpSectionTitle(stringResource(R.string.help_sec_how_to))
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
@@ -573,7 +575,7 @@ fun ContextualHelpSheet(
                         // 4. Penting (amber-bordered warning card)
                         if (guide.important.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HelpSectionTitle("Penting")
+                                HelpSectionTitle(stringResource(R.string.help_sec_important))
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
@@ -615,7 +617,7 @@ fun ContextualHelpSheet(
                         // 5. Tombol dan opsi
                         if (guide.options.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HelpSectionTitle("Tombol dan opsi")
+                                HelpSectionTitle(stringResource(R.string.help_sec_options))
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
@@ -650,7 +652,7 @@ fun ContextualHelpSheet(
                         // 6. Pertanyaan umum (expandable accordion)
                         if (guide.faqs.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                HelpSectionTitle("Pertanyaan umum")
+                                HelpSectionTitle(stringResource(R.string.help_sec_faq))
                                 HelpAccordionCard(
                                     key = "${current.name}_faq",
                                     items = guide.faqs
@@ -662,7 +664,7 @@ fun ContextualHelpSheet(
                         if (guide.showBootGuide) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (current != HelpTopic.BOOT_PC) {
-                                    HelpSectionTitle("Menyalakan PC dari USB")
+                                    HelpSectionTitle(stringResource(R.string.help_sec_boot_pc))
                                 }
                                 HelpAccordionCard(
                                     key = "${current.name}_boot",
@@ -676,7 +678,7 @@ fun ContextualHelpSheet(
                 // 8. Quick topic switcher across all guides
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Topik panduan lain",
+                        text = stringResource(R.string.help_other_topics),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -700,7 +702,7 @@ fun ContextualHelpSheet(
                                     .clickable { onSelectTopic(item) }
                             ) {
                                 Text(
-                                    text = item.shortLabel,
+                                    text = item.localizedLabel(),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                     color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -734,7 +736,7 @@ fun ContextualHelpSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "MENGERTI",
+                            text = stringResource(R.string.help_got_it),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 0.8.sp,

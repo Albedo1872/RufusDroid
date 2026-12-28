@@ -1,0 +1,63 @@
+SEKTOR - OPEN SOURCE & THIRD-PARTY LICENSES
+===========================================
+
+Sektor (com.awan.sektor)
+License: GNU General Public License v3.0 (GPLv3)
+Source code: https://github.com/Albedo1872/RufusDroid
+Support: support.sektor.app@gmail.com
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details:
+https://www.gnu.org/licenses/gpl-3.0.txt
+
+-------------------------------------------
+THIRD-PARTY COMPONENTS
+-------------------------------------------
+
+1. ntfs-3g (Tuxera)
+   License: GNU General Public License v2.0 or later (GPLv2+)
+   Project: https://github.com/tuxera/ntfs-3g
+
+2. e2fsprogs
+   License: GNU Lesser General Public License v2.1 (LGPLv2.1) / GPLv2
+   Project: https://e2fsprogs.sourceforge.net/
+
+3. FatFs (Generic FAT Filesystem Module by ChaN)
+   License: FatFs License (BSD-style permissive license)
+   Project: http://elm-chan.org/fsw/ff/
+
+4. Ventoy (bundled boot assets)
+   License: GNU General Public License v3.0 (GPLv3)
+   Project: https://github.com/ventoy/Ventoy
+   Note: Official Ventoy binary assets are bundled unmodified as static
+   files inside the application package.
+
+5. UEFI:NTFS (bundled bootloader image by Rufus / Pete Batard)
+   License: GNU General Public License v3.0 (GPLv3)
+   Project: https://github.com/pbatard/uefi-ntfs
+   Note: Bundled unmodified as a static image for UEFI booting of NTFS
+   Windows installation media.
+
+6. AndroidX, Jetpack Compose & Material 3
+   License: Apache License 2.0
+   Project: https://developer.android.com/jetpack
+   Text: https://www.apache.org/licenses/LICENSE-2.0
+
+7. Kotlin Standard Library & kotlinx.coroutines
+   License: Apache License 2.0
+   Project: https://kotlinlang.org/
+
+-------------------------------------------
+TRADEMARK NOTICE
+-------------------------------------------
+Windows, Linux, Ubuntu, Debian, Arch, Ventoy, Rufus, Android, and
+Google Play are trademarks of their respective owners. Sektor is an
+independent utility and is not affiliated with or endorsed by any of
+the above projects.

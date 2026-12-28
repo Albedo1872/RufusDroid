@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.engine.VentoyThemePreset
+import com.awan.sektor.engine.VentoyPersistencePreset
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -98,3 +100,30 @@ internal fun TokenAction.localizedLabel(context: Context): String = context.getS
         TokenAction.INSTALL_THEME -> R.string.token_action_theme
     }
 )
+
+@Composable
+internal fun HelpTopic.localizedLabel(): String = when (this) {
+    HelpTopic.ISO_DD -> stringResource(R.string.help_topic_iso_dd)
+    HelpTopic.WINDOWS_ISO -> stringResource(R.string.help_topic_windows)
+    HelpTopic.VENTOY -> stringResource(R.string.help_topic_ventoy)
+    HelpTopic.FORMAT -> stringResource(R.string.help_topic_format)
+    HelpTopic.FILE_MANAGER -> stringResource(R.string.help_topic_files)
+    HelpTopic.BOOT_PC -> stringResource(R.string.help_topic_boot_pc)
+    HelpTopic.USB_TIPS -> stringResource(R.string.help_topic_usb_tips)
+}
+
+@Composable
+internal fun VentoyPersistencePreset.localizedDisplayName(): String = when (this) {
+    VentoyPersistencePreset.UBUNTU -> stringResource(R.string.vp_preset_ubuntu)
+    VentoyPersistencePreset.UBUNTU_LEGACY -> stringResource(R.string.vp_preset_ubuntu_legacy)
+    VentoyPersistencePreset.DEBIAN_KALI -> stringResource(R.string.vp_preset_debian)
+    VentoyPersistencePreset.MX_LINUX -> stringResource(R.string.vp_preset_mx)
+    VentoyPersistencePreset.CUSTOM -> stringResource(R.string.vp_preset_custom)
+}
+
+@Composable
+internal fun VentoyThemePreset.localizedDescription(): String = when (this) {
+    VentoyThemePreset.SEKTOR_DARK -> stringResource(R.string.vt_preset_sektor_dark_desc)
+    VentoyThemePreset.NORDIC_SLATE -> stringResource(R.string.vt_preset_nordic_slate_desc)
+    VentoyThemePreset.TERMINAL_CLASSIC -> stringResource(R.string.vt_preset_terminal_classic_desc)
+}
