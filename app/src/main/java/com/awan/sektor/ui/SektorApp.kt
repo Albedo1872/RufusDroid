@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilledTonalButton
 import kotlin.math.abs
 import kotlinx.coroutines.flow.map
@@ -420,24 +422,67 @@ fun SektorScreen(
     }
 
     if (showExitDialog) {
-        AlertDialog(
-            onDismissRequest = { showExitDialog = false },
-            title = { Text("Keluar dari Sektor?") },
-            text = { Text("Yakin ingin keluar?") },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExitDialog = false
-                    var ctx: Context? = context
-                    while (ctx is ContextWrapper && ctx !is Activity) {
-                        ctx = ctx.baseContext
+        SektorAnimatedDialog(
+            onDismissRequest = { showExitDialog = false }
+        ) { dismiss ->
+            GlassCard(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 276.dp)
+                    .fillMaxWidth(),
+                elevated = true,
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Keluar dari Sektor?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(
+                            onClick = dismiss,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                        ) {
+                            Text("Batal")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                showExitDialog = false
+                                var ctx: Context? = context
+                                while (ctx is ContextWrapper && ctx !is Activity) {
+                                    ctx = ctx.baseContext
+                                }
+                                (ctx as? Activity)?.finish()
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Text("Keluar", fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                    (ctx as? Activity)?.finish()
-                }) { Text("Keluar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showExitDialog = false }) { Text("Tinggal") }
+                }
             }
-        )
+        }
     }
 
     Scaffold(
@@ -464,7 +509,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.13 · USB OTG",
+                                "v0.9.14 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1639,6 +1684,7 @@ private fun LiveProgressCard(
     onEject: (() -> Unit)? = null
 ) {
     val flashState by FlashStateHolder.state.collectAsStateWithLifecycle()
+    if (flashState.status == FlashStatus.IDLE && flashState.errorMessage == null) return
     ProgressCard(
         flashState = flashState,
         onCancel = onCancel,
