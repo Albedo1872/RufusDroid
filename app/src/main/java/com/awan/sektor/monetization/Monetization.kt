@@ -317,6 +317,10 @@ object TokenStore {
 interface MonetizationProvider {
     val isEnabled: Boolean get() = false
     fun initialize(context: Context)
+    fun onActivityCreated(activity: Activity) = Unit
+    fun onActivityResumed(activity: Activity) = Unit
+    fun showPrivacyOptionsForm(activity: Activity, onDismissed: () -> Unit = {}) = onDismissed()
+    fun refreshProductPrices() = Unit
     @Composable
     fun BannerSlot(placement: AdPlacement, modifier: Modifier = Modifier)
     suspend fun showRewardedAd(activity: Activity?): RewardResult
@@ -360,6 +364,20 @@ object MonetizationManager {
 
     private val _networkStatus = MutableStateFlow(AdNetworkStatus.CHECKING)
     val networkStatus: StateFlow<AdNetworkStatus> = _networkStatus.asStateFlow()
+
+    private val _productPrices = MutableStateFlow<Map<StoreProduct, String>>(emptyMap())
+    val productPrices: StateFlow<Map<StoreProduct, String>> = _productPrices.asStateFlow()
+
+    private val _privacyOptionsRequired = MutableStateFlow(false)
+    val privacyOptionsRequired: StateFlow<Boolean> = _privacyOptionsRequired.asStateFlow()
+
+    internal fun updateProductPrices(prices: Map<StoreProduct, String>) {
+        _productPrices.value = prices
+    }
+
+    internal fun updatePrivacyOptionsRequired(required: Boolean) {
+        _privacyOptionsRequired.value = required
+    }
 
     val isEnabled: Boolean
         get() = BuildConfig.MONETIZATION_ENABLED && provider.isEnabled

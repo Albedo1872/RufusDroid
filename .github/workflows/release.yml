@@ -127,6 +127,10 @@ jobs:
           SEKTOR_KEYSTORE_PASSWORD: ${{ secrets.SEKTOR_KEYSTORE_PASSWORD }}
           SEKTOR_KEY_ALIAS: ${{ secrets.SEKTOR_KEY_ALIAS }}
           SEKTOR_KEY_PASSWORD: ${{ secrets.SEKTOR_KEY_PASSWORD }}
+          SEKTOR_ADMOB_APP_ID: ${{ secrets.SEKTOR_ADMOB_APP_ID }}
+          SEKTOR_ADMOB_BANNER_TOP_ID: ${{ secrets.SEKTOR_ADMOB_BANNER_TOP_ID }}
+          SEKTOR_ADMOB_BANNER_BOTTOM_ID: ${{ secrets.SEKTOR_ADMOB_BANNER_BOTTOM_ID }}
+          SEKTOR_ADMOB_REWARDED_ID: ${{ secrets.SEKTOR_ADMOB_REWARDED_ID }}
         run: gradle assemblePlayRelease bundlePlayRelease assembleFlossRelease --stacktrace
 
       - name: Verify Release APK assets & package outputs

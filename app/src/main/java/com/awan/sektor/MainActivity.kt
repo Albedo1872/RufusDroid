@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         MonetizationBootstrap.init(applicationContext)
+        MonetizationBootstrap.onActivityCreated(this)
         usbWorker = UsbWorkerClient(this).also { it.bind() }
         FlashStateHolder.onClearLogs = { usbWorker.clearLogs() }
         val prefs = getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE)
@@ -392,6 +393,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appLanguageState = LocaleHelper.getSavedLanguage(this)
+        MonetizationBootstrap.onActivityResumed(this)
         lifecycleScope.launch {
             MonetizationManager.refreshNetworkStatusIfNeeded(applicationContext)
         }

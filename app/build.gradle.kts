@@ -17,8 +17,8 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.9.22-release"
+        versionCode = 33
+        versionName = "0.9.23-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "in", "id", "ms", "es", "pt-rBR", "ru", "zh-rCN", "hi", "vi", "tr")
@@ -44,9 +44,20 @@ android {
         }
         create("play") {
             dimension = "distribution"
+            val testAppId = "ca-app-pub-3940256099942544~3347511713"
+            val testBannerId = "ca-app-pub-3940256099942544/6300978111"
+            val testRewardedId = "ca-app-pub-3940256099942544/5224354917"
+            val admobAppId = System.getenv("SEKTOR_ADMOB_APP_ID")?.trim().takeUnless { it.isNullOrEmpty() } ?: testAppId
+            val admobBannerTopId = System.getenv("SEKTOR_ADMOB_BANNER_TOP_ID")?.trim().takeUnless { it.isNullOrEmpty() } ?: testBannerId
+            val admobBannerBottomId = System.getenv("SEKTOR_ADMOB_BANNER_BOTTOM_ID")?.trim().takeUnless { it.isNullOrEmpty() } ?: testBannerId
+            val admobRewardedId = System.getenv("SEKTOR_ADMOB_REWARDED_ID")?.trim().takeUnless { it.isNullOrEmpty() } ?: testRewardedId
+            manifestPlaceholders["admobAppId"] = admobAppId
             buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "true")
-            buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
-            buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "true")
+            buildConfigField("boolean", "MONETIZATION_ENABLED", "true")
+            buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "false")
+            buildConfigField("String", "ADMOB_BANNER_TOP_ID", "\"$admobBannerTopId\"")
+            buildConfigField("String", "ADMOB_BANNER_BOTTOM_ID", "\"$admobBannerBottomId\"")
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\"$admobRewardedId\"")
         }
     }
 
@@ -140,6 +151,10 @@ android {
 }
 
 dependencies {
+    "playImplementation"("com.google.android.gms:play-services-ads:23.6.0")
+    "playImplementation"("com.google.android.ump:user-messaging-platform:3.1.0")
+    "playImplementation"("com.android.billingclient:billing-ktx:7.1.1")
+
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")

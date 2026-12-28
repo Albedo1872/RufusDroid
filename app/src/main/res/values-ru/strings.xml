@@ -548,4 +548,9 @@
     <string name="ma_err_scan_ventoy_config">Не удалось просканировать конфигурацию Ventoy.</string>
     <string name="license_tab_summary">Обзор</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">Настройки конфиденциальности</string>
+    <string name="mon_ad_not_ready">Реклама сейчас недоступна. Попробуйте снова чуть позже.</string>
+    <string name="mon_ad_consent_required">Сначала подтвердите настройки конфиденциальности рекламы.</string>
+    <string name="mon_billing_unavailable">Google Play Billing недоступен на этом устройстве.</string>
+    <string name="mon_purchase_failed_fmt">Ошибка покупки (код %1$d).</string>
 </resources>

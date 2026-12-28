@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.monetization.findActivity
 import com.awan.sektor.ipc.NativeRuntimeStatus
 import com.awan.sektor.AppLanguage
 import androidx.compose.foundation.layout.heightIn
@@ -230,6 +231,7 @@ fun SektorScreen(
     val nativeRuntime by NativeRuntimeStatus.state.collectAsStateWithLifecycle()
     val tokenState by TokenStore.state.collectAsStateWithLifecycle()
     val adNetworkStatus by MonetizationManager.networkStatus.collectAsStateWithLifecycle()
+    val privacyOptionsRequired by MonetizationManager.privacyOptionsRequired.collectAsStateWithLifecycle()
     val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
     var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
     var showThemeMenu by remember { mutableStateOf(false) }
@@ -1430,6 +1432,24 @@ FileManagerTab(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium
                         )
+                    }
+                    if (privacyOptionsRequired) {
+                        TextButton(
+                            onClick = {
+                                showAboutDialog = false
+                                context.findActivity()?.let { act ->
+                                    MonetizationManager.showPrivacyOptionsForm(act)
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.about_privacy_options),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             },

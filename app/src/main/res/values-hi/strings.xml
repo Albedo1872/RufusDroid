@@ -548,4 +548,9 @@
     <string name="ma_err_scan_ventoy_config">Ventoy कॉन्फ़िगरेशन स्कैन करने में विफल।</string>
     <string name="license_tab_summary">सारांश</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">गोपनीयता सेटिंग्स</string>
+    <string name="mon_ad_not_ready">अभी कोई विज्ञापन उपलब्ध नहीं है। कृपया कुछ देर बाद पुनः प्रयास करें।</string>
+    <string name="mon_ad_consent_required">कृपया पहले विज्ञापन गोपनीयता विकल्प पूरा करें।</string>
+    <string name="mon_billing_unavailable">इस डिवाइस पर Google Play Billing उपलब्ध नहीं है।</string>
+    <string name="mon_purchase_failed_fmt">खरीदारी विफल रही (कोड %1$d)।</string>
 </resources>

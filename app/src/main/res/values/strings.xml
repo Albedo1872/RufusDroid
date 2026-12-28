@@ -551,4 +551,9 @@
     <string name="ma_err_scan_ventoy_config">Failed to scan Ventoy configuration.</string>
     <string name="license_tab_summary">Summary</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">Privacy Settings</string>
+    <string name="mon_ad_not_ready">No ad is available right now. Please try again shortly.</string>
+    <string name="mon_ad_consent_required">Please complete the ad privacy choice first.</string>
+    <string name="mon_billing_unavailable">Google Play Billing is unavailable on this device.</string>
+    <string name="mon_purchase_failed_fmt">Purchase failed (code %1$d).</string>
 </resources>

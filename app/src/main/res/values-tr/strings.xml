@@ -548,4 +548,9 @@
     <string name="ma_err_scan_ventoy_config">Ventoy yapılandırması taranamadı.</string>
     <string name="license_tab_summary">Özet</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">Gizlilik Ayarları</string>
+    <string name="mon_ad_not_ready">Şu anda kullanılabilir reklam yok. Lütfen biraz sonra tekrar deneyin.</string>
+    <string name="mon_ad_consent_required">Lütfen önce reklam gizliliği seçiminizi tamamlayın.</string>
+    <string name="mon_billing_unavailable">Google Play Billing bu cihazda kullanılamıyor.</string>
+    <string name="mon_purchase_failed_fmt">Satın alma başarısız (kod %1$d).</string>
 </resources>

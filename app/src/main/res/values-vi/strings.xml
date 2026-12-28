@@ -548,4 +548,9 @@
     <string name="ma_err_scan_ventoy_config">Không thể quét cấu hình Ventoy.</string>
     <string name="license_tab_summary">Tóm tắt</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">Cài đặt quyền riêng tư</string>
+    <string name="mon_ad_not_ready">Hiện chưa có quảng cáo khả dụng. Vui lòng thử lại sau ít phút.</string>
+    <string name="mon_ad_consent_required">Vui lòng hoàn tất tùy chọn quyền riêng tư quảng cáo trước.</string>
+    <string name="mon_billing_unavailable">Google Play Billing không khả dụng trên thiết bị này.</string>
+    <string name="mon_purchase_failed_fmt">Mua hàng thất bại (mã %1$d).</string>
 </resources>

@@ -224,6 +224,10 @@ fun SektorAdBannerSlot(
     if ((!isLive && !BuildConfig.AD_PREVIEW_PLACEHOLDERS) || networkStatus != AdNetworkStatus.OK) {
         return
     }
+    if (isLive) {
+        MonetizationManager.BannerSlot(placement = placement, modifier = modifier)
+        return
+    }
 
     val glass = LocalSektorGlass.current
     val colors = MaterialTheme.colorScheme
@@ -350,11 +354,13 @@ fun TokenSheetDialog(
     val colors = MaterialTheme.colorScheme
 
     val networkStatus by MonetizationManager.networkStatus.collectAsStateWithLifecycle()
+    val productPrices by MonetizationManager.productPrices.collectAsStateWithLifecycle()
     var busy by remember { mutableStateOf(TokenActionBusy.NONE) }
     var feedbackText by remember { mutableStateOf<String?>(null) }
     var feedbackIsPositive by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        MonetizationManager.refreshProductPrices()
         if (!tokenState.isPro) {
             MonetizationManager.refreshNetworkStatus(context)
         }
@@ -709,7 +715,7 @@ fun TokenSheetDialog(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = StoreProduct.TOKEN_PACK_5.fallbackPriceIdr,
+                                        text = productPrices[StoreProduct.TOKEN_PACK_5] ?: StoreProduct.TOKEN_PACK_5.fallbackPriceIdr,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
                                         color = colors.primary
@@ -819,7 +825,7 @@ fun TokenSheetDialog(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = StoreProduct.PRO_LIFETIME.fallbackPriceIdr,
+                                        text = productPrices[StoreProduct.PRO_LIFETIME] ?: StoreProduct.PRO_LIFETIME.fallbackPriceIdr,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.Bold,
                                         color = colors.primary

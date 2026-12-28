@@ -548,4 +548,9 @@
     <string name="ma_err_scan_ventoy_config">Error al escanear la configuración de Ventoy.</string>
     <string name="license_tab_summary">Resumen</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">Ajustes de privacidad</string>
+    <string name="mon_ad_not_ready">No hay anuncios disponibles ahora. Inténtalo de nuevo en un momento.</string>
+    <string name="mon_ad_consent_required">Completa primero tu preferencia de privacidad de anuncios.</string>
+    <string name="mon_billing_unavailable">Google Play Billing no está disponible en este dispositivo.</string>
+    <string name="mon_purchase_failed_fmt">Error en la compra (código %1$d).</string>
 </resources>

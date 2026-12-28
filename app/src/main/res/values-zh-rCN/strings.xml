@@ -548,4 +548,9 @@
     <string name="ma_err_scan_ventoy_config">扫描 Ventoy 配置失败。</string>
     <string name="license_tab_summary">摘要</string>
     <string name="license_tab_gplv3">GNU GPLv3</string>
+    <string name="about_privacy_options">隐私设置</string>
+    <string name="mon_ad_not_ready">当前暂无可用广告，请稍后再试。</string>
+    <string name="mon_ad_consent_required">请先完成广告隐私偏好设置。</string>
+    <string name="mon_billing_unavailable">此设备不支持 Google Play 结算服务。</string>
+    <string name="mon_purchase_failed_fmt">购买失败（错误码 %1$d）。</string>
 </resources>
