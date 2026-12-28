@@ -154,6 +154,7 @@ dependencies {
     "playImplementation"("com.google.android.gms:play-services-ads:23.6.0")
     "playImplementation"("com.google.android.ump:user-messaging-platform:3.1.0")
     "playImplementation"("com.android.billingclient:billing-ktx:7.1.1")
+    "playImplementation"("androidx.fragment:fragment:1.8.5")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
