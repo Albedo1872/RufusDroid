@@ -1,5 +1,8 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.monetization.MonetizationManager
+import com.awan.sektor.monetization.AdPlacement
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilledTonalButton
@@ -24,8 +27,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -65,17 +66,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -233,13 +230,7 @@ fun SektorScreen(
     }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
-    val sektorPrefs = remember(context) { context.getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE) }
-    var localLayoutMode by remember {
-        val saved = sektorPrefs.getString("ui_layout_mode", null)
-        val initial = saved?.let { runCatching { UiLayoutMode.valueOf(it) }.getOrNull() } ?: uiLayoutMode
-        mutableStateOf(initial)
-    }
-    val effectiveLayoutMode = localLayoutMode
+    val effectiveLayoutMode = uiLayoutMode
     var showExitDialog by remember { mutableStateOf(false) }
     var activeGridTask by remember { mutableStateOf<GridTaskDestination?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -258,7 +249,7 @@ fun SektorScreen(
     var selectedIso by remember { mutableStateOf<SelectedIsoInfo?>(null) }
     var verifyMode by remember { mutableStateOf(VerifyMode.FIRST_4MB) }
     var highSpeed by remember { mutableStateOf(false) }
-    var bootSelection by remember { mutableStateOf(BootSelection.DISK_OR_ISO) }
+    var bootSelection by remember { mutableStateOf<BootSelection?>(null) }
     var persistenceRequest by remember { mutableStateOf(PersistenceRequest()) }
     var windowsRequest by remember { mutableStateOf(WindowsIsoRequest()) }
     val uefiNtfsAvailable = remember(context) { AndroidUefiNtfsProvider(context.assets).loadMeta() != null }
@@ -377,7 +368,7 @@ fun SektorScreen(
         selectedProbe !is UsbProbeState.Ejecting &&
         selectedProbe !is UsbProbeState.Ejected
 
-    val canFlash = !isBusy && driveReadyForAction && !fsState.isLoading && selectedIso != null && !isoTooLarge
+    val canFlash = !isBusy && driveReadyForAction && !fsState.isLoading && bootSelection != null && selectedIso != null && !isoTooLarge
 
     LaunchedEffect(selectedTab, selectedDeviceId, selectedProbe, fsRefreshVersion) {
         val d = selectedDrive
@@ -450,14 +441,18 @@ fun SektorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TextButton(
+                        FilledTonalButton(
                             onClick = dismiss,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(38.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
                         ) {
-                            Text("Batal")
+                            Text("Batal", fontWeight = FontWeight.SemiBold)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -488,6 +483,16 @@ fun SektorScreen(
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
+        bottomBar = {
+            if (!isBusy && MonetizationManager.isEnabled) {
+                MonetizationManager.BannerSlot(
+                    placement = AdPlacement.HOME_BOTTOM_BANNER,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -509,7 +514,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.14 · USB OTG",
+                                "v0.9.15 · USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -529,42 +534,80 @@ fun SektorScreen(
                         }
                         DropdownMenu(
                             expanded = showThemeMenu,
-                            onDismissRequest = { showThemeMenu = false }
+                            onDismissRequest = { showThemeMenu = false },
+                            modifier = Modifier.width(142.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             ThemeMode.entries.forEach { mode ->
-                                DropdownMenuItem(
-                                    text = { Text(mode.label) },
-                                    leadingIcon = {
-                                        ThemeModeIcon(
-                                            mode = mode,
-                                            tint = if (mode == themeMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
+                                val selected = mode == themeMode
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(34.dp)
+                                        .clickable {
+                                            onThemeModeChange(mode)
+                                            showThemeMenu = false
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ThemeModeIcon(
+                                        mode = mode,
+                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                            tint = MaterialTheme.colorScheme.primary
                                         )
-                                    },
-                                    trailingIcon = if (mode == themeMode) {
-                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
-                                    } else null,
-                                    onClick = {
-                                        onThemeModeChange(mode)
-                                        showThemeMenu = false
                                     }
-                                )
+                                }
                             }
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = glass.divider)
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = glass.divider)
                             UiLayoutMode.entries.forEach { layout ->
-                                DropdownMenuItem(
-                                    text = { Text(layout.label, style = MaterialTheme.typography.bodyMedium) },
-                                    trailingIcon = if (layout == effectiveLayoutMode) {
-                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
-                                    } else null,
-                                    onClick = {
-                                        showThemeMenu = false
-                                        localLayoutMode = layout
-                                        sektorPrefs.edit().putString("ui_layout_mode", layout.name).commit()
-                                        activeGridTask = null
-                                        onUiLayoutModeChange(layout)
+                                val selected = layout == effectiveLayoutMode
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(34.dp)
+                                        .clickable {
+                                            showThemeMenu = false
+                                            activeGridTask = null
+                                            onUiLayoutModeChange(layout)
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = layout.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1
+                                    )
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }

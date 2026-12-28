@@ -180,6 +180,8 @@ jobs:
           echo "RELEASE_APK=$REL_APK" >> "$GITHUB_ENV"
           python3 scripts/verify_apk_assets.py "$REL_APK"
           ls -lh "$REL_APK"
+          echo "=== Top 12 largest entries inside Release APK ==="
+          unzip -l "$REL_APK" | awk 'NR>3 && $1 ~ /^[0-9]+$/ {printf "%10d  %s\n", $1, $4}' | sort -rn | head -n 12
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4

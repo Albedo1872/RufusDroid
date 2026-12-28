@@ -1,5 +1,6 @@
 package com.awan.sektor
 
+import com.awan.sektor.monetization.MonetizationManager
 import com.awan.sektor.ui.UiLayoutMode
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -11,7 +12,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -40,16 +40,11 @@ import com.awan.sektor.engine.UsbPartitionInfo
 import com.awan.sektor.engine.VentoyAssetMeta
 import com.awan.sektor.engine.VentoyPersistenceEngine
 import com.awan.sektor.engine.VentoyConfigHubEngine
-import com.awan.sektor.engine.VentoyHubConfig
-import com.awan.sektor.engine.VentoyInstalledTheme
-import com.awan.sektor.engine.VentoyThemePreset
-import com.awan.sektor.engine.VentoyPersistenceRequest
 import com.awan.sektor.provider.UsbFileProvider
 import com.awan.sektor.service.FlashService
 import com.awan.sektor.service.FlashStateHolder
 import com.awan.sektor.service.FlashStatus
 import com.awan.sektor.ui.FileManagerUiState
-import com.awan.sektor.ui.FsClipboard
 import com.awan.sektor.ui.FsClipboardMode
 import com.awan.sektor.ui.PendingActionType
 import com.awan.sektor.ui.SektorScreen
@@ -141,6 +136,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        MonetizationManager.initialize(applicationContext)
         val prefs = getSharedPreferences("sektor_prefs", Context.MODE_PRIVATE)
         val savedTheme = prefs.getString("theme_mode", ThemeMode.SYSTEM.name)
         themeModeState = runCatching { ThemeMode.valueOf(savedTheme ?: "") }.getOrDefault(ThemeMode.SYSTEM)

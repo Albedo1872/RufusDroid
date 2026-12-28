@@ -17,10 +17,12 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.9.14-release"
+        versionCode = 25
+        versionName = "0.9.15-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resourceConfigurations += listOf("en", "in", "id")
+        buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -78,6 +80,11 @@ android {
         noCompress += listOf("gzbin", "bin")
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -106,7 +113,13 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/META-INF/androidx.*.version",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json"
+            )
         }
     }
 }

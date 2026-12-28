@@ -15,14 +15,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
@@ -68,7 +66,7 @@ enum class BootSelection(val label: String) {
 @Suppress("DEPRECATION")
 @Composable
 fun IsoDdTab(
-    bootSelection: BootSelection,
+    bootSelection: BootSelection?,
     selectedIso: SelectedIsoInfo?,
     isoTooLarge: Boolean,
     selectedProbe: UsbProbeState?,
@@ -109,11 +107,12 @@ fun IsoDdTab(
                     onExpandedChange = { if (!isBusy) bootExpanded = it }
                 ) {
                     OutlinedTextField(
-                        value = bootSelection.label,
+                        value = bootSelection?.label ?: "",
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
                         label = { Text("Pilihan Boot") },
+                        placeholder = { Text("Pilih mode boot...") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bootExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -195,6 +194,14 @@ fun IsoDdTab(
                     Text(
                         "Belum ada file dipilih.",
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (selectedIso != null && bootSelection == null && !isBusy) {
+                    Text(
+                        "Pilih mode boot di atas untuk melanjutkan.",
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -508,6 +515,7 @@ fun IsoDdTab(
         }
 
         // Options & Flash Action
+        if (bootSelection != null || isBusy) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (bootSelection == BootSelection.DISK_OR_ISO) {
@@ -556,29 +564,34 @@ fun IsoDdTab(
                         Text("Batalkan")
                     }
                 } else {
-                    if (bootSelection == BootSelection.WINDOWS_ISO) {
-                        Button(
-                            onClick = onStartWindowsIso,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = canFlash && NativeBridge.isLoaded && uefiNtfsAvailable
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Buat USB Windows")
+                    when (bootSelection) {
+                        BootSelection.WINDOWS_ISO -> {
+                            Button(
+                                onClick = onStartWindowsIso,
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = canFlash && NativeBridge.isLoaded && uefiNtfsAvailable
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Buat USB Windows")
+                            }
                         }
-                    } else {
-                        Button(
-                            onClick = onStartFlash,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = canFlash
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Mulai Pasang")
+                        BootSelection.DISK_OR_ISO -> {
+                            Button(
+                                onClick = onStartFlash,
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = canFlash
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Mulai Pasang")
+                            }
                         }
+                        null -> Unit
                     }
                 }
             }
+        }
         }
     }
 }
