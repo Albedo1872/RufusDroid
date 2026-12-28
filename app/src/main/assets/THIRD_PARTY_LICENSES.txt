@@ -14,22 +14,30 @@ the Free Software Foundation, either version 3 of the License, or
 This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU General Public License for more details:
-https://www.gnu.org/licenses/gpl-3.0.txt
+GNU General Public License for more details.
+
+The complete verbatim text of GNU GPLv3 is bundled in this app
+(switch to the "GNU GPLv3" tab above, or see LICENSE_GPLV3.txt in
+the APK assets and LICENSE in the repository root).
+
+Process Isolation Note:
+All native filesystem operations (ntfs-3g, e2fsprogs, FatFs) run inside
+a dedicated isolated Android process (:usb) separate from the main UI
+process, communicating strictly over standard Android IPC.
 
 -------------------------------------------
 THIRD-PARTY COMPONENTS
 -------------------------------------------
 
-1. ntfs-3g (Tuxera)
+1. ntfs-3g (Tuxera, v2022.10.3)
    License: GNU General Public License v2.0 or later (GPLv2+)
    Project: https://github.com/tuxera/ntfs-3g
 
-2. e2fsprogs
+2. e2fsprogs (v1.47.1)
    License: GNU Lesser General Public License v2.1 (LGPLv2.1) / GPLv2
    Project: https://e2fsprogs.sourceforge.net/
 
-3. FatFs (Generic FAT Filesystem Module by ChaN)
+3. FatFs (Generic FAT Filesystem Module by ChaN, R0.15+)
    License: FatFs License (BSD-style permissive license)
    Project: http://elm-chan.org/fsw/ff/
 

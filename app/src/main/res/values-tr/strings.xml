@@ -546,4 +546,6 @@
     <string name="ma_err_no_app_open_fmt">\'%1$s\' (%2$s) dosyasını açabilecek uygulama yok.</string>
     <string name="ma_err_scan_ventoy_persist">Ventoy bölümü taranamadı.</string>
     <string name="ma_err_scan_ventoy_config">Ventoy yapılandırması taranamadı.</string>
+    <string name="license_tab_summary">Özet</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

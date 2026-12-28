@@ -549,4 +549,6 @@
     <string name="ma_err_no_app_open_fmt">No app can open \'%1$s\' (%2$s).</string>
     <string name="ma_err_scan_ventoy_persist">Failed to scan Ventoy partition.</string>
     <string name="ma_err_scan_ventoy_config">Failed to scan Ventoy configuration.</string>
+    <string name="license_tab_summary">Summary</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.ipc.NativeRuntimeStatus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.awan.sektor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.awan.sektor.engine.FormatOperation
 import com.awan.sektor.engine.FormatRequest
 import com.awan.sektor.engine.PartitionScheme
-import com.awan.sektor.engine.NativeBridge
 import com.awan.sektor.engine.TargetFilesystem
 
 private val CLUSTER_OPTIONS = listOf(
@@ -69,6 +70,7 @@ fun FormatTab(
     onStartFormat: () -> Unit,
     onCancelOperation: () -> Unit
 ) {
+    val nativeRuntime by NativeRuntimeStatus.state.collectAsStateWithLifecycle()
     var schemeExpanded by remember { mutableStateOf(false) }
     var fsExpanded by remember { mutableStateOf(false) }
     var clusterExpanded by remember { mutableStateOf(false) }
@@ -165,7 +167,7 @@ fun FormatTab(
                         expanded = fsExpanded,
                         onDismissRequest = { fsExpanded = false }
                     ) {
-                        val nativeAvailable = NativeBridge.isLoaded
+                        val nativeAvailable = nativeRuntime.isLoaded
                         TargetFilesystem.entries.forEach { fs ->
                             val needsNative = fs == TargetFilesystem.NTFS || fs == TargetFilesystem.EXT4
                             val enabled = !needsNative || nativeAvailable

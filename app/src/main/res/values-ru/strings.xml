@@ -546,4 +546,6 @@
     <string name="ma_err_no_app_open_fmt">Нет приложения для открытия \'%1$s\' (%2$s).</string>
     <string name="ma_err_scan_ventoy_persist">Не удалось просканировать раздел Ventoy.</string>
     <string name="ma_err_scan_ventoy_config">Не удалось просканировать конфигурацию Ventoy.</string>
+    <string name="license_tab_summary">Обзор</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

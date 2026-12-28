@@ -546,4 +546,6 @@
     <string name="ma_err_no_app_open_fmt">\'%1$s\' (%2$s) खोलने के लिए कोई ऐप नहीं है।</string>
     <string name="ma_err_scan_ventoy_persist">Ventoy पार्टीशन स्कैन करने में विफल।</string>
     <string name="ma_err_scan_ventoy_config">Ventoy कॉन्फ़िगरेशन स्कैन करने में विफल।</string>
+    <string name="license_tab_summary">सारांश</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

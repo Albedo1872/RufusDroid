@@ -546,4 +546,6 @@
     <string name="ma_err_no_app_open_fmt">没有应用可打开“%1$s”(%2$s)。</string>
     <string name="ma_err_scan_ventoy_persist">扫描 Ventoy 分区失败。</string>
     <string name="ma_err_scan_ventoy_config">扫描 Ventoy 配置失败。</string>
+    <string name="license_tab_summary">摘要</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

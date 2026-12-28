@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.ipc.NativeRuntimeStatus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.awan.sektor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.awan.sektor.engine.ChecksumResult
 import com.awan.sektor.engine.Formatters
-import com.awan.sektor.engine.NativeBridge
 import com.awan.sektor.engine.PersistencePartitioner
 import com.awan.sektor.engine.PersistencePreset
 import com.awan.sektor.engine.PersistenceRequest
@@ -93,6 +94,7 @@ fun IsoDdTab(
     onStartWindowsIso: () -> Unit,
     onCancelOperation: () -> Unit
 ) {
+    val nativeRuntime by NativeRuntimeStatus.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
     var bootExpanded by remember { mutableStateOf(false) }
     var presetExpanded by remember { mutableStateOf(false) }
@@ -264,7 +266,7 @@ fun IsoDdTab(
             val readyCap = (selectedProbe as? UsbProbeState.Ready)?.capacityBytes ?: 0L
             val maxPersistBytes = (readyCap - selectedIso.sizeBytes - PersistencePartitioner.UI_OVERHEAD_BYTES).coerceAtLeast(0L)
             val minPersistBytes = PersistencePartitioner.UI_MIN_PERSIST_BYTES
-            val canPersist = NativeBridge.isLoaded && maxPersistBytes >= minPersistBytes
+            val canPersist = nativeRuntime.isLoaded && maxPersistBytes >= minPersistBytes
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -276,7 +278,7 @@ fun IsoDdTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(stringResource(R.string.iso_persist_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
-                                if (!NativeBridge.isLoaded) {
+                                if (!nativeRuntime.isLoaded) {
                                     stringResource(R.string.iso_persist_no_ext4)
                                 } else if (selectedProbe !is UsbProbeState.Ready) {
                                     stringResource(R.string.iso_persist_connect_usb)
@@ -499,7 +501,7 @@ fun IsoDdTab(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (!NativeBridge.isLoaded) {
+                    if (!nativeRuntime.isLoaded) {
                         Text(
                             stringResource(R.string.iso_win_unavailable_build),
                             style = MaterialTheme.typography.labelSmall,
@@ -571,7 +573,7 @@ fun IsoDdTab(
                             Button(
                                 onClick = onStartWindowsIso,
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = canFlash && NativeBridge.isLoaded && uefiNtfsAvailable
+                                enabled = canFlash && nativeRuntime.isLoaded && uefiNtfsAvailable
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))

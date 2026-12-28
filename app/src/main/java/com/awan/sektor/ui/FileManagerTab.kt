@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.ipc.NativeRuntimeStatus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.awan.sektor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Immutable
@@ -63,7 +65,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.awan.sektor.engine.Formatters
-import com.awan.sektor.engine.NativeBridge
 import com.awan.sektor.engine.UsbFileManager
 import com.awan.sektor.engine.UsbFsEntry
 import com.awan.sektor.engine.UsbPartitionInfo
@@ -118,6 +119,7 @@ fun FileManagerTab(
     onPasteClipboard: (FsClipboard) -> Unit
 ) {
     val busy = isServiceBusy || state.isLoading
+    val nativeRuntime by NativeRuntimeStatus.state.collectAsStateWithLifecycle()
     var partExpanded by remember { mutableStateOf(false) }
     var showMkdirDialog by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
@@ -156,7 +158,7 @@ fun FileManagerTab(
                     }
                 }
 
-                if (!NativeBridge.isLoaded) {
+                if (!nativeRuntime.isLoaded) {
                     Text(
                         stringResource(R.string.fm_unavailable_build),
                         style = MaterialTheme.typography.bodySmall,
@@ -244,7 +246,7 @@ fun FileManagerTab(
         }
 
         // Action Bar & Directory Listing Card
-        if (hasReadyDrive && NativeBridge.isLoaded && state.selectedPartition?.isSupported == true) {
+        if (hasReadyDrive && nativeRuntime.isLoaded && state.selectedPartition?.isSupported == true) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(

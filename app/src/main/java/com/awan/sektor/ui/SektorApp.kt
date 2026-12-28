@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.ipc.NativeRuntimeStatus
 import com.awan.sektor.AppLanguage
 import androidx.compose.foundation.layout.heightIn
 import com.awan.sektor.R
@@ -124,7 +125,6 @@ import com.awan.sektor.engine.FormatOperation
 import com.awan.sektor.engine.FormatRequest
 import com.awan.sektor.engine.Formatters
 import com.awan.sektor.engine.SafImageSource
-import com.awan.sektor.engine.NativeBridge
 import com.awan.sektor.engine.PersistencePartitioner
 import com.awan.sektor.engine.PersistenceRequest
 import com.awan.sektor.engine.SelectedIsoInfo
@@ -227,6 +227,7 @@ fun SektorScreen(
         FlashStateHolder.state.map { it.isActive }.distinctUntilChanged()
     }.collectAsStateWithLifecycle(initialValue = FlashStateHolder.state.value.isActive)
     val probeStates by FlashStateHolder.probeStates.collectAsStateWithLifecycle()
+    val nativeRuntime by NativeRuntimeStatus.state.collectAsStateWithLifecycle()
     val tokenState by TokenStore.state.collectAsStateWithLifecycle()
     val adNetworkStatus by MonetizationManager.networkStatus.collectAsStateWithLifecycle()
     val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
@@ -411,7 +412,7 @@ fun SektorScreen(
 
     LaunchedEffect(selectedTab, selectedDeviceId, selectedProbe, fsRefreshVersion) {
         val d = selectedDrive
-        if (selectedTab == 3 && d != null && selectedProbe is UsbProbeState.Ready && !isBusy && NativeBridge.isLoaded) {
+        if (selectedTab == 3 && d != null && selectedProbe is UsbProbeState.Ready && !isBusy && nativeRuntime.isLoaded) {
             onFsScanAndRefresh(d)
         }
     }
@@ -576,6 +577,7 @@ fun SektorScreen(
                     }
                 },
                 actions = {
+                    if (BuildConfig.IS_PLAY_DISTRIBUTION) {
                     TokenBalanceChip(
                         balance = tokenState.balance,
                         isPro = tokenState.isPro,
@@ -586,6 +588,7 @@ fun SektorScreen(
                         },
                         modifier = Modifier.padding(end = 2.dp)
                     )
+                    }
                     Box {
                         IconButton(
                             onClick = { showThemeMenu = true },
@@ -1262,7 +1265,7 @@ FileManagerTab(
         if (configHubInitialTab != null && !isBusy) {
             val d = selectedDrive
             val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
-            if (d != null && info != null && NativeBridge.isLoaded) {
+            if (d != null && info != null && nativeRuntime.isLoaded) {
                 onScanVentoyConfigHub(d, info)
             }
         }
@@ -1271,7 +1274,7 @@ FileManagerTab(
     configHubInitialTab?.let { initTab ->
         val d = selectedDrive
         val info = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo
-        val canUsb = d != null && info != null && NativeBridge.isLoaded
+        val canUsb = d != null && info != null && nativeRuntime.isLoaded
         VentoyConfigHubDialog(
             initialTab = initTab,
             canSaveToUsb = canUsb,
@@ -1401,8 +1404,8 @@ FileManagerTab(
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = glass.divider)
                     Text(stringResource(R.string.about_version_fmt, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), style = MaterialTheme.typography.bodySmall)
-                    Text("ntfs-3g: ${NativeBridge.ntfs3gVersion}", style = MaterialTheme.typography.bodySmall)
-                    Text("e2fsprogs: ${NativeBridge.e2fsprogsVersion}", style = MaterialTheme.typography.bodySmall)
+                    Text("ntfs-3g: ${nativeRuntime.ntfs3gVersion}", style = MaterialTheme.typography.bodySmall)
+                    Text("e2fsprogs: ${nativeRuntime.e2fsprogsVersion}", style = MaterialTheme.typography.bodySmall)
                     Text("FAT/exFAT: FatFs R0.15+", style = MaterialTheme.typography.bodySmall)
                     Text("ISO Reader: UDF 1.02 + ISO9660/Joliet", style = MaterialTheme.typography.bodySmall)
                     ventoyPackageMeta?.let {
@@ -1521,11 +1524,15 @@ FileManagerTab(
 
     if (showLicenseDialog) {
         val licenseError = stringResource(R.string.license_load_error)
-        val licenseText = remember(context, licenseError) {
+        var licenseTab by remember { mutableIntStateOf(0) }
+        val assetFile = if (licenseTab == 0) "THIRD_PARTY_LICENSES.txt" else "LICENSE_GPLV3.txt"
+        val licenseText = remember(context, assetFile, licenseError) {
             runCatching {
-                context.assets.open("THIRD_PARTY_LICENSES.txt").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                context.assets.open(assetFile).bufferedReader(Charsets.UTF_8).use { it.readText() }
             }.getOrDefault(licenseError)
         }
+        val licenseScroll = rememberScrollState()
+        LaunchedEffect(licenseTab) { licenseScroll.scrollTo(0) }
         SektorAnimatedDialog(
             onDismissRequest = { showLicenseDialog = false }
         ) { dismiss ->
@@ -1559,12 +1566,24 @@ FileManagerTab(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    GlassSegmentedTabs(
+                        titles = listOf(
+                            stringResource(R.string.license_tab_summary),
+                            stringResource(R.string.license_tab_gplv3)
+                        ),
+                        selectedIndex = licenseTab,
+                        enabled = true,
+                        onSelect = { licenseTab = it },
+                        height = 34.dp
+                    )
+                }
                 HorizontalDivider(color = glass.divider)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(licenseScroll)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     Text(
@@ -1774,7 +1793,7 @@ FileManagerTab(
     // Confirmation Dialog for Flash or Format
     if (confirmAction != null && selectedDrive != null) {
         val tokenCostNote: (TokenAction) -> String = { action ->
-            if (tokenState.isPro) {
+            if (!BuildConfig.IS_PLAY_DISTRIBUTION || tokenState.isPro) {
                 ""
             } else if (tokenState.isEnforced) {
                 context.getString(R.string.token_cost_note_fmt, action.cost, tokenState.balance)
@@ -1801,7 +1820,7 @@ FileManagerTab(
             val readyCap = (probeStates[selectedDrive.deviceId] as? UsbProbeState.Ready)?.capacityBytes ?: 0L
             val maxPersist = (readyCap - selectedIso!!.sizeBytes - PersistencePartitioner.UI_OVERHEAD_BYTES).coerceAtLeast(0L)
             val effectivePersistence = persistenceRequest.takeIf {
-                it.isActive && NativeBridge.isLoaded && maxPersist >= PersistencePartitioner.UI_MIN_PERSIST_BYTES
+                it.isActive && nativeRuntime.isLoaded && maxPersist >= PersistencePartitioner.UI_MIN_PERSIST_BYTES
             }
             AlertDialog(
                 onDismissRequest = onDismissConfirm,

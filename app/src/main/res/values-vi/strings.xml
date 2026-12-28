@@ -546,4 +546,6 @@
     <string name="ma_err_no_app_open_fmt">Không có ứng dụng nào mở được \'%1$s\' (%2$s).</string>
     <string name="ma_err_scan_ventoy_persist">Không thể quét phân vùng Ventoy.</string>
     <string name="ma_err_scan_ventoy_config">Không thể quét cấu hình Ventoy.</string>
+    <string name="license_tab_summary">Tóm tắt</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

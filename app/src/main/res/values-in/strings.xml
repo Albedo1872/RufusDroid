@@ -546,4 +546,6 @@
     <string name="ma_err_no_app_open_fmt">Tidak ada aplikasi yang dapat membuka \'%1$s\' (%2$s).</string>
     <string name="ma_err_scan_ventoy_persist">Gagal memindai partisi Ventoy.</string>
     <string name="ma_err_scan_ventoy_config">Gagal memindai konfigurasi Ventoy.</string>
+    <string name="license_tab_summary">Ringkasan</string>
+    <string name="license_tab_gplv3">GNU GPLv3</string>
 </resources>

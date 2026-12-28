@@ -17,13 +17,11 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 31
-        versionName = "0.9.21-release"
+        versionCode = 32
+        versionName = "0.9.22-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "in", "id", "ms", "es", "pt-rBR", "ru", "zh-rCN", "hi", "vi", "tr")
-        buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
-        buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "true")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -33,6 +31,22 @@ android {
             cmake {
                 cFlags += listOf("-O2", "-D_FILE_OFFSET_BITS=64")
             }
+        }
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("floss") {
+            dimension = "distribution"
+            buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "false")
+            buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
+            buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "false")
+        }
+        create("play") {
+            dimension = "distribution"
+            buildConfigField("boolean", "IS_PLAY_DISTRIBUTION", "true")
+            buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
+            buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "true")
         }
     }
 

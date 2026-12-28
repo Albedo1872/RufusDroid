@@ -108,7 +108,7 @@ jobs:
           RUFUS_REQUIRE_NATIVE: "true"
           RUFUS_TEST_WIN_ISO: ${{ runner.temp }}/test-win.iso
           RUFUS_TEST_WIN_JOLIET_ISO: ${{ runner.temp }}/test-win-joliet.iso
-        run: gradle testDebugUnitTest --stacktrace
+        run: gradle testFlossDebugUnitTest --stacktrace
 
       - name: Decode release keystore
         env:
@@ -127,20 +127,22 @@ jobs:
           SEKTOR_KEYSTORE_PASSWORD: ${{ secrets.SEKTOR_KEYSTORE_PASSWORD }}
           SEKTOR_KEY_ALIAS: ${{ secrets.SEKTOR_KEY_ALIAS }}
           SEKTOR_KEY_PASSWORD: ${{ secrets.SEKTOR_KEY_PASSWORD }}
-        run: gradle assembleRelease bundleRelease --stacktrace
+        run: gradle assemblePlayRelease bundlePlayRelease assembleFlossRelease --stacktrace
 
       - name: Verify Release APK assets & package outputs
         run: |
-          python3 scripts/verify_apk_assets.py app/build/outputs/apk/release/app-release.apk
+          python3 scripts/verify_apk_assets.py app/build/outputs/apk/play/release/app-play-release.apk
+          python3 scripts/verify_apk_assets.py app/build/outputs/apk/floss/release/app-floss-release.apk
           TAG="${GITHUB_REF_NAME}"
           if [[ "$GITHUB_REF" != refs/tags/* ]]; then
             TAG="dev-${GITHUB_SHA::7}"
           fi
           OUT="${{ runner.temp }}/release-out"
           rm -rf "$OUT" && mkdir -p "$OUT"
-          cp app/build/outputs/apk/release/app-release.apk "$OUT/Sektor-${TAG}-arm64-v8a.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "$OUT/Sektor-${TAG}.aab"
-          cp app/build/outputs/mapping/release/mapping.txt "$OUT/Sektor-${TAG}-mapping.txt"
+          cp app/build/outputs/apk/play/release/app-play-release.apk "$OUT/Sektor-${TAG}-play-arm64-v8a.apk"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "$OUT/Sektor-${TAG}-play.aab"
+          cp app/build/outputs/apk/floss/release/app-floss-release.apk "$OUT/Sektor-${TAG}-floss-arm64-v8a.apk"
+          cp app/build/outputs/mapping/playRelease/mapping.txt "$OUT/Sektor-${TAG}-play-mapping.txt"
           (cd "$OUT" && sha256sum * > SHA256SUMS.txt)
           ls -lh "$OUT"
 

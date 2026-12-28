@@ -1,5 +1,9 @@
 package com.awan.sektor.service
 
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.BufferOverflow
 import androidx.compose.runtime.Immutable
 import com.awan.sektor.usb.UsbProbeState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +67,16 @@ object FlashStateHolder {
     private val _logs = MutableStateFlow<List<String>>(emptyList())
     val logs: StateFlow<List<String>> = _logs.asStateFlow()
 
+    private val _logEvents = MutableSharedFlow<String>(
+        replay = 0,
+        extraBufferCapacity = 512,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val logEvents: SharedFlow<String> = _logEvents.asSharedFlow()
+
+    @Volatile
+    var onClearLogs: (() -> Unit)? = null
+
     private val _probeStates = MutableStateFlow<Map<Int, UsbProbeState>>(emptyMap())
     val probeStates: StateFlow<Map<Int, UsbProbeState>> = _probeStates.asStateFlow()
 
@@ -92,6 +106,11 @@ object FlashStateHolder {
     fun log(message: String) {
         val timestamp = synchronized(timeFormat) { timeFormat.format(Date()) }
         val line = "[$timestamp] $message"
+        appendFormattedLog(line)
+        _logEvents.tryEmit(line)
+    }
+
+    fun appendFormattedLog(line: String) {
         _logs.update { current ->
             val next = current + line
             if (next.size > MAX_LOG_LINES) next.takeLast(MAX_LOG_LINES) else next
@@ -102,7 +121,12 @@ object FlashStateHolder {
         _fsRefreshVersion.update { it + 1 }
     }
 
+    fun clearLogsLocalOnly() {
+        _logs.value = emptyList()
+    }
+
     fun clearLogs() {
         _logs.value = emptyList()
+        onClearLogs?.invoke()
     }
 }

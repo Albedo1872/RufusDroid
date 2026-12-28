@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.ipc.NativeRuntimeStatus
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.awan.sektor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.awan.sektor.engine.PartitionScheme
-import com.awan.sektor.engine.NativeBridge
 import com.awan.sektor.engine.TargetFilesystem
 import com.awan.sektor.engine.VentoyAssetMeta
 import com.awan.sektor.engine.VentoyDiskInfo
@@ -72,6 +73,7 @@ fun VentoyTab(
     onOpenPersistenceWizard: (() -> Unit)? = null,
     onCancelOperation: () -> Unit
 ) {
+    val nativeRuntime by NativeRuntimeStatus.state.collectAsStateWithLifecycle()
     var schemeExpanded by remember { mutableStateOf(false) }
     var fsExpanded by remember { mutableStateOf(false) }
     var clusterExpanded by remember { mutableStateOf(false) }
@@ -195,7 +197,7 @@ fun VentoyTab(
                         expanded = fsExpanded,
                         onDismissRequest = { fsExpanded = false }
                     ) {
-                        val ntfsAvailable = NativeBridge.isLoaded
+                        val ntfsAvailable = nativeRuntime.isLoaded
                         TargetFilesystem.entries.filter { it != TargetFilesystem.EXT4 }.forEach { fs ->
                             val enabled = fs != TargetFilesystem.NTFS || ntfsAvailable
                             val label = if (!enabled) stringResource(R.string.ventoy_ntfs_unavailable) else fs.label
@@ -336,7 +338,7 @@ fun VentoyTab(
                             Text(stringResource(R.string.ventoy_btn_config))
                         }
                     }
-                    if (diskInfo != null && NativeBridge.isLoaded && onOpenVentoyFolder != null) {
+                    if (diskInfo != null && nativeRuntime.isLoaded && onOpenVentoyFolder != null) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)

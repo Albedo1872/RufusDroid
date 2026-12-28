@@ -44,12 +44,20 @@
             android:name=".service.FlashService"
             android:enabled="true"
             android:exported="false"
+            android:process=":usb"
             android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".ipc.UsbWorkerService"
+            android:enabled="true"
+            android:exported="false"
+            android:process=":usb" />
 
         <provider
             android:name=".provider.UsbFileProvider"
             android:authorities="${applicationId}.usbfiles"
             android:exported="false"
+            android:process=":usb"
             android:grantUriPermissions="true" />
 
     </application>
