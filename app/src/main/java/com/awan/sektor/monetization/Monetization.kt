@@ -383,6 +383,11 @@ object MonetizationManager {
         return status
     }
 
+    suspend fun refreshNetworkStatusIfNeeded(context: Context): AdNetworkStatus {
+        if (!shouldShowAdSlot(TokenStore.state.value.isPro)) return _networkStatus.value
+        return refreshNetworkStatus(context)
+    }
+
     @Composable
     fun BannerSlot(placement: AdPlacement, modifier: Modifier = Modifier) {
         if (isEnabled) {

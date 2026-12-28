@@ -402,6 +402,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        lifecycleScope.launch {
+            MonetizationManager.refreshNetworkStatusIfNeeded(applicationContext)
+        }
         // Recover if a ROM dismissed the USB permission dialog without firing the broadcast.
         if (permissionRequestInFlight && System.currentTimeMillis() - permissionRequestedAtMs > 800L) {
             permissionRequestInFlight = false

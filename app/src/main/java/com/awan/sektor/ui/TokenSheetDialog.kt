@@ -217,18 +217,13 @@ fun SektorAdBannerSlot(
     networkStatus: AdNetworkStatus,
     modifier: Modifier = Modifier
 ) {
+    val isLive = MonetizationManager.isEnabled
+    if ((!isLive && !BuildConfig.AD_PREVIEW_PLACEHOLDERS) || networkStatus != AdNetworkStatus.OK) {
+        return
+    }
+
     val glass = LocalSektorGlass.current
     val colors = MaterialTheme.colorScheme
-
-    val isLive = MonetizationManager.isEnabled
-    if (!isLive && !BuildConfig.AD_PREVIEW_PLACEHOLDERS) return
-
-    val statusHint: String? = when (networkStatus) {
-        AdNetworkStatus.OFFLINE -> "Tidak ada koneksi internet"
-        AdNetworkStatus.AD_BLOCKED -> "Pemblokir iklan / DNS terdeteksi"
-        else -> null
-    }
-    val isWarning = statusHint != null
 
     when (placement) {
         AdPlacement.HOME_TOP_LARGE_BANNER -> {
@@ -240,10 +235,7 @@ fun SektorAdBannerSlot(
                 shape = shape,
                 color = glass.cardSubtleTop,
                 contentColor = colors.onSurface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isWarning && !isLive) colors.error.copy(alpha = 0.35f) else glass.divider
-                )
+                border = BorderStroke(1.dp, glass.divider)
             ) {
                 if (isLive) {
                     MonetizationManager.BannerSlot(
@@ -278,10 +270,9 @@ fun SektorAdBannerSlot(
                                 color = colors.onSurfaceVariant
                             )
                             Text(
-                                text = statusHint ?: "Pratinjau ruang iklan · belum terhubung SDK",
+                                text = "Pratinjau ruang iklan",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isWarning) colors.error else colors.onSurfaceVariant.copy(alpha = 0.8f),
-                                fontWeight = if (isWarning) FontWeight.Medium else FontWeight.Normal,
+                                color = colors.onSurfaceVariant.copy(alpha = 0.8f),
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -300,10 +291,7 @@ fun SektorAdBannerSlot(
                 color = glass.cardElevatedTop,
                 contentColor = colors.onSurface,
                 shadowElevation = 4.dp,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isWarning && !isLive) colors.error.copy(alpha = 0.35f) else glass.divider
-                )
+                border = BorderStroke(1.dp, glass.divider)
             ) {
                 if (isLive) {
                     MonetizationManager.BannerSlot(
@@ -328,10 +316,9 @@ fun SektorAdBannerSlot(
                             containerColor = colors.surfaceVariant.copy(alpha = 0.9f)
                         )
                         Text(
-                            text = statusHint ?: "Banner Melayang (320×50) · Pratinjau",
+                            text = "Banner Melayang (320×50) · Pratinjau",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (isWarning) colors.error else colors.onSurfaceVariant,
-                            fontWeight = if (isWarning) FontWeight.Medium else FontWeight.Normal,
+                            color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)

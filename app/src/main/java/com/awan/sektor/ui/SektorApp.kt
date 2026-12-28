@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.monetization.AdNetworkStatus
 import com.awan.sektor.monetization.TokenStore
 import com.awan.sektor.monetization.TokenAction
 import androidx.compose.material.icons.filled.Star
@@ -505,11 +506,15 @@ fun SektorScreen(
         }
     }
 
+    val canRenderHomeAds = !isBusy &&
+        MonetizationManager.shouldShowAdSlot(tokenState.isPro) &&
+        adNetworkStatus == AdNetworkStatus.OK
+
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         bottomBar = {
-            if (!isBusy && MonetizationManager.shouldShowAdSlot(tokenState.isPro)) {
+            if (canRenderHomeAds) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -545,7 +550,7 @@ fun SektorScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "v0.9.16 · USB OTG",
+                                "USB OTG",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -702,7 +707,7 @@ fun SektorScreen(
                 onEject = onEjectDrive
             )
 
-            if (!isBusy && MonetizationManager.shouldShowAdSlot(tokenState.isPro) &&
+            if (canRenderHomeAds &&
                 (effectiveLayoutMode == UiLayoutMode.STUDIO || activeGridTask == null)
             ) {
                 SektorAdBannerSlot(
@@ -1355,36 +1360,53 @@ FileManagerTab(
                     )
                 }
             },
-            dismissButton = {
-                FilledTonalButton(
-                    onClick = {
-                        showAboutDialog = false
-                        val pkg = context.packageName
-                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        try {
-                            context.startActivity(market)
-                        } catch (_: ActivityNotFoundException) {
-                            runCatching { context.startActivity(web) }
-                        }
-                    },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Star,
-                        contentDescription = null,
-                        tint = Color(0xFFF59E0B),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Beri Rating")
-                }
-            },
             confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) { Text("Tutup") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            showAboutDialog = false
+                            val pkg = context.packageName
+                            val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                context.startActivity(market)
+                            } catch (_: ActivityNotFoundException) {
+                                runCatching { context.startActivity(web) }
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFF59E0B),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Beri Rating", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = { showAboutDialog = false },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    ) {
+                        Text("Tutup", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
             }
         )
     }
