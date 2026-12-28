@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Sektor</title>
+  <meta name="description" content="Privacy Policy for Sektor (com.awan.sektor), a USB OTG utility for Android.">
+  <meta name="color-scheme" content="light dark">
+  <style>
+    :root {
+      --bg-top: #e5effa;
+      --bg-mid: #f1f6fc;
+      --bg-bottom: #e8eef7;
+      --card-bg: rgba(255, 255, 255, 0.84);
+      --card-subtle: rgba(234, 242, 252, 0.72);
+      --border: rgba(148, 163, 184, 0.34);
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #0a66c2;
+      --primary-soft: #d6e9ff;
+      --primary-on-soft: #002b59;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+      --code-bg: rgba(15, 23, 42, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-top: #080e18;
+        --bg-mid: #0d1523;
+        --bg-bottom: #09101c;
+        --card-bg: rgba(19, 30, 48, 0.82);
+        --card-subtle: rgba(22, 34, 53, 0.78);
+        --border: rgba(148, 163, 184, 0.2);
+        --text: #e6edf6;
+        --muted: #a9b8ce;
+        --primary: #58a6ff;
+        --primary-soft: #103b6a;
+        --primary-on-soft: #d6e9ff;
+        --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+        --code-bg: rgba(255, 255, 255, 0.08);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(640px 420px at 10% -5%, rgba(10, 102, 194, 0.16), transparent 60%),
+        radial-gradient(560px 380px at 95% 5%, rgba(0, 163, 184, 0.14), transparent 60%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bottom) 100%);
+      background-attachment: fixed;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 28px 16px 56px;
+    }
+
+    header.topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0a66c2 0%, #00a3b8 100%);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(10, 102, 194, 0.25);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .lang-switch button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .lang-switch button.active {
+      background: var(--primary-soft);
+      color: var(--primary-on-soft);
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 24px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 1.75rem;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--primary-soft);
+      color: var(--primary-on-soft);
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .summary-item {
+      background: var(--card-subtle);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+    }
+
+    .summary-item strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--primary);
+      font-size: 0.86rem;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: 1.15rem;
+      line-height: 1.35;
+      color: var(--text);
+    }
+
+    h3 {
+      margin: 16px 0 6px;
+      font-size: 0.98rem;
+      color: var(--text);
+    }
+
+    p {
+      margin: 0 0 10px;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    p:last-child, ul:last-child { margin-bottom: 0; }
+
+    ul {
+      margin: 0 0 10px;
+      padding-left: 20px;
+      font-size: 0.94rem;
+    }
+
+    li { margin-bottom: 6px; }
+    li:last-child { margin-bottom: 0; }
+
+    .muted { color: var(--muted); }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      padding: 1px 6px;
+      border-radius: 6px;
+      word-break: break-word;
+    }
+
+    a {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    a:hover { text-decoration: underline; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    tr:last-child td { border-bottom: 0; }
+
+    footer {
+      text-align: center;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: 24px;
+    }
+
+    .lang-section { display: none; }
+    .lang-section.active { display: block; }
+
+    @media (max-width: 600px) {
+      .card { padding: 18px 16px; border-radius: 16px; }
+      .hero h1 { font-size: 1.45rem; }
+      th, td { padding: 8px 6px; font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="6" y="7" width="12" height="12" rx="3"></rect>
+            <path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"></path>
+            <path d="M13 10l-3 4h3l-2 4"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Sektor</div>
+          <div class="brand-sub">USB OTG Utility · com.awan.sektor</div>
+        </div>
+      </div>
+
+      <nav class="lang-switch" aria-label="Language selector">
+        <button type="button" id="btn-en" class="active" onclick="setLang('en')">English</button>
+        <button type="button" id="btn-id" onclick="setLang('id')">Bahasa Indonesia</button>
+      </nav>
+    </header>
+
+    <!-- ENGLISH -->
+    <main id="lang-en" class="lang-section active">
+      <section class="card hero">
+        <h1>Privacy Policy</h1>
+        <div class="meta">
+          <span class="pill">Effective: December 28, 2026</span>
+          <span>Package: <code>com.awan.sektor</code></span>
+        </div>
+        <p>
+          This Privacy Policy explains how <strong>Sektor</strong> handles information when you use our Android application.
+          Sektor is designed to operate offline-first for all USB OTG tasks—we do not require an account and we do not run our own backend servers to collect your personal files or data.
+        </p>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <strong>No Accounts or Own Servers</strong>
+            No login required. Sektor does not upload your files, ISO images, or USB drive contents.
+          </div>
+          <div class="summary-item">
+            <strong>Isolated USB Process</strong>
+            Native filesystem tools run in a separate <code>:usb</code> process without advertising or billing SDKs.
+          </div>
+          <div class="summary-item">
+            <strong>Play vs. FLOSS Editions</strong>
+            Only the Google Play edition includes Google AdMob, UMP consent, and Google Play Billing.
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>1. App Editions</h2>
+        <p>Sektor is distributed in two editions built from the same core codebase:</p>
+        <ul>
+          <li><strong>Google Play Edition (<code>play</code>):</strong> Includes Google AdMob (advertising), Google User Messaging Platform / UMP (privacy consent), and Google Play Billing (optional in-app purchases).</li>
+          <li><strong>FLOSS Edition (<code>floss</code>):</strong> A pure open-source edition distributed without any advertising, consent, or billing SDKs.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>2. Information We Do Not Collect</h2>
+        <p>We do not collect, read on any remote server, sell, or share:</p>
+        <ul>
+          <li>Files, folders, partitions, or contents of your USB flash drives, SD cards, or internal phone storage.</li>
+          <li>ISO/IMG files you select, flash, or verify (MD5/SHA-256 checksums are computed strictly on-device).</li>
+          <li>Custom Windows installation settings (such as local account names entered for <code>autounattend.xml</code>) or Ventoy configuration files (<code>ventoy.json</code>).</li>
+          <li>Contacts, messages, photos, call logs, camera/microphone input, or precise GPS location.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>3. Data Stored Locally on Your Device</h2>
+        <p>Sektor stores minimal operational state locally using Android <code>SharedPreferences</code> (with cloud backup disabled via <code>android:allowBackup="false"</code>):</p>
+        <ul>
+          <li><strong>App Preferences (<code>sektor_prefs</code>):</strong> Selected theme (System/Light/Dark), layout mode (Default/Grid), language choice, local token balance, and cached Pro unlock status.</li>
+          <li><strong>Purchase Deduplication (<code>sektor_billing_prefs</code>, Play edition only):</strong> Up to the 50 most recent Google Play purchase tokens stored locally solely to prevent duplicate token crediting or double consumption.</li>
+        </ul>
+        <p class="muted">
+          Because token balances are stored locally on your device, they will be lost if you uninstall the app or clear its data.
+          <strong>Sektor Pro</strong> (lifetime unlock) is linked to your Google Play account and can be restored anytime on compatible devices.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>4. Third-Party Services (Google Play Edition Only)</h2>
+        <p>If you use the Google Play edition, the following third-party SDKs provided by Google LLC operate inside the main UI process (never inside the isolated <code>:usb</code> process):</p>
+
+        <h3>a. Google AdMob (Advertising)</h3>
+        <p>
+          Sektor displays banner ads (for non-Pro users when online) and optional rewarded video ads (to earn free tokens).
+          The Google Mobile Ads SDK may automatically collect and share certain data—such as Advertising ID or App Set ID, IP address (for approximate location and fraud prevention), app interactions (ad impressions and taps), crash logs, and diagnostics—to serve, measure, and protect ads.
+          Users who unlock <strong>Sektor Pro</strong> are not shown ads.
+        </p>
+
+        <h3>b. Google User Messaging Platform (UMP)</h3>
+        <p>
+          In regions where privacy consent is required (such as the EEA and UK), Sektor uses Google UMP to request and store your advertising consent preferences before initializing ads.
+          Where required by law, you can revisit and change your choices anytime inside the app under <strong>Info (i) &rarr; Privacy Settings</strong>.
+        </p>
+
+        <h3>c. Google Play Billing</h3>
+        <p>
+          Optional in-app purchases (<code>sektor_tokens_5</code> and <code>sektor_pro_lifetime</code>) are processed entirely by Google Play.
+          Sektor never receives or stores your credit card numbers, bank details, or billing address; we only receive purchase verification states and purchase tokens from Google Play.
+        </p>
+
+        <p>For details on how Google handles data, please review:</p>
+        <ul>
+          <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a></li>
+          <li><a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses information from sites or apps that use our services</a></li>
+          <li><a href="https://support.google.com/admob/answer/6128543" target="_blank" rel="noopener noreferrer">AdMob &amp; Google Privacy &amp; Security</a></li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>5. Direct ISO Downloads &amp; Built-in Mini Browser</h2>
+        <p>
+          When you use the <strong>Download ISO</strong> feature (by pasting a direct URL or browsing an official OS download website in the mini browser), your device connects directly to that third-party website or mirror and streams the file straight to your USB drive.
+          Sektor does not proxy, log, or monitor your browsing history or downloads. Standard network details (such as your IP address, cookies, user-agent, or referer header) are handled directly between your device and the third-party website according to their own privacy policy.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>6. Connectivity &amp; Ad-Blocker Check (Play Edition)</h2>
+        <p>
+          For non-Pro users on the Google Play edition, Sektor performs lightweight checks using Android's <code>ConnectivityManager</code> and local DNS resolution (against Google and AdMob domains) to detect whether your device is offline or blocking ad domains via Private DNS or a DNS sinkhole.
+          This runs strictly on-device so the app can collapse empty ad slots and explain why a rewarded video cannot load. No check results are sent to Sektor.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>7. App Permissions</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Permission</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>USB Host (per-device user prompt)</td>
+              <td>Communicate directly with connected USB OTG flash drives and SD card readers.</td>
+            </tr>
+            <tr>
+              <td><code>INTERNET</code> &amp; <code>ACCESS_NETWORK_STATE</code></td>
+              <td>Download ISO files directly to USB, check connection status, and (Play edition) load ads, consent forms, and Play Billing.</td>
+            </tr>
+            <tr>
+              <td><code>FOREGROUND_SERVICE</code> &amp; <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code></td>
+              <td>Keep long USB operations (flashing, copying, exporting, downloading) running reliably with a visible notification.</td>
+            </tr>
+            <tr>
+              <td><code>WAKE_LOCK</code></td>
+              <td>Prevent the device CPU from sleeping during active USB writes to avoid data corruption.</td>
+            </tr>
+            <tr>
+              <td><code>POST_NOTIFICATIONS</code></td>
+              <td>Display progress and completion alerts for USB operations (Android 13+).</td>
+            </tr>
+            <tr>
+              <td><code>com.google.android.gms.permission.AD_ID</code></td>
+              <td>Play edition only. Used by Google AdMob for advertising, subject to consent and device privacy settings.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>8. Support &amp; Feedback Emails</h2>
+        <p>
+          When you tap <strong>Help &amp; Feedback</strong> inside the app, Sektor opens your installed email app with a pre-filled draft addressed to
+          <a href="mailto:support.sektor.app@gmail.com">support.sektor.app@gmail.com</a> containing basic diagnostic details: app version, Android version/API level, and device manufacturer/model.
+          Nothing is sent automatically—you may review, edit, or discard the email before sending. Any email you send is used solely to reply to your inquiry and improve the app.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>9. Children's Privacy</h2>
+        <p>
+          Sektor is a general-purpose technical utility not directed to children under the age of 13 (or the equivalent minimum age in your jurisdiction). We do not knowingly collect personal information from children. If you believe a child has sent us personal information via support email, please contact us so we can delete it.
+        </p>
+      </section>
+
+      <section class="card" id="data-deletion">
+        <h2>10. Data Retention &amp; Deletion</h2>
+        <ul>
+          <li><strong>Local App Data:</strong> You can delete all locally stored preferences, logs, token balances, and cached purchase tokens at any time by clearing Sektor's storage in Android Settings or uninstalling the app.</li>
+          <li><strong>Support Emails:</strong> To request deletion of emails you have sent to our support inbox, email <a href="mailto:support.sektor.app@gmail.com">support.sektor.app@gmail.com</a> from the same address.</li>
+          <li><strong>Google AdMob &amp; Play Data:</strong> Because Sektor does not control Google's servers, you can manage or delete your Advertising ID in <strong>Android Settings &rarr; Google &rarr; Ads</strong> (or <strong>Privacy &rarr; Ads</strong>), adjust ad preferences in your Google Account, or review the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>11. Open-Source License</h2>
+        <p>
+          Sektor is licensed under the <strong>GNU General Public License v3.0 (GPLv3)</strong>.
+          You can inspect the full license and third-party notices inside the app under <strong>Info (i) &rarr; Licenses &amp; Source Code</strong>, or visit our source repository at
+          <a href="https://github.com/Albedo1872/RufusDroid" target="_blank" rel="noopener noreferrer">github.com/Albedo1872/RufusDroid</a>.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>12. Changes to This Policy</h2>
+        <p>
+          We may update this Privacy Policy from time to time (for example, when updating third-party SDKs or adding features). The updated version will be posted on this page with a revised effective date.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>13. Contact Us</h2>
+        <p>
+          If you have any questions or privacy requests regarding Sektor, please contact the developer at:
+        </p>
+        <p><strong>Email:</strong> <a href="mailto:support.sektor.app@gmail.com">support.sektor.app@gmail.com</a></p>
+      </section>
+    </main>
+
+    <!-- INDONESIAN -->
+    <main id="lang-id" class="lang-section">
+      <section class="card hero">
+        <h1>Kebijakan Privasi</h1>
+        <div class="meta">
+          <span class="pill">Berlaku: 28 Desember 2026</span>
+          <span>Paket: <code>com.awan.sektor</code></span>
+        </div>
+        <p>
+          Kebijakan Privasi ini menjelaskan bagaimana <strong>Sektor</strong> menangani informasi saat Anda menggunakan aplikasi Android kami.
+          Sektor dirancang bekerja secara <em>offline-first</em> untuk seluruh tugas USB OTG—kami tidak mewajibkan pembuatan akun dan tidak mengoperasikan server backend sendiri untuk mengumpulkan file atau data pribadi Anda.
+        </p>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <strong>Tanpa Akun &amp; Server Sendiri</strong>
+            Tidak perlu login. Sektor tidak mengunggah file, citra ISO, maupun isi flashdisk/SD card Anda.
+          </div>
+          <div class="summary-item">
+            <strong>Proses USB Terisolasi</strong>
+            Engine filesystem native berjalan di proses terpisah <code>:usb</code> tanpa SDK iklan atau pembayaran.
+          </div>
+          <div class="summary-item">
+            <strong>Edisi Play vs. FLOSS</strong>
+            Hanya edisi Google Play yang menyertakan Google AdMob, persetujuan UMP, dan Google Play Billing.
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>1. Edisi Aplikasi</h2>
+        <p>Sektor tersedia dalam dua edisi yang dibangun dari basis kode inti yang sama:</p>
+        <ul>
+          <li><strong>Edisi Google Play (<code>play</code>):</strong> Menyertakan Google AdMob (iklan), Google User Messaging Platform / UMP (persetujuan privasi), dan Google Play Billing (pembelian dalam aplikasi opsional).</li>
+          <li><strong>Edisi FLOSS (<code>floss</code>):</strong> Edisi sumber terbuka murni tanpa SDK iklan, persetujuan, maupun pembayaran.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>2. Informasi yang Tidak Kami Kumpulkan</h2>
+        <p>Kami tidak mengumpulkan, membaca di server jarak jauh, menjual, atau membagikan:</p>
+        <ul>
+          <li>File, folder, partisi, atau isi flashdisk USB, kartu SD, maupun penyimpanan internal ponsel Anda.</li>
+          <li>File ISO/IMG yang Anda pilih, tulis (<em>flash</em>), atau verifikasi (checksum MD5/SHA-256 dihitung sepenuhnya di perangkat).</li>
+          <li>Pengaturan kustomisasi Windows (seperti nama akun lokal untuk <code>autounattend.xml</code>) atau file konfigurasi Ventoy (<code>ventoy.json</code>).</li>
+          <li>Kontak, pesan, foto, riwayat panggilan, kamera/mikrofon, atau lokasi GPS presisi.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>3. Data yang Disimpan Lokal di Perangkat Anda</h2>
+        <p>Sektor menyimpan status operasional minimal secara lokal menggunakan <code>SharedPreferences</code> Android (dengan cadangan cloud dimatikan melalui <code>android:allowBackup="false"</code>):</p>
+        <ul>
+          <li><strong>Preferensi Aplikasi (<code>sektor_prefs</code>):</strong> Pilihan tema (Sistem/Terang/Gelap), mode tata letak (Default/Grid), pilihan bahasa, saldo token lokal, dan status <em>cache</em> akses Pro.</li>
+          <li><strong>Pencegahan Duplikasi Pembelian (<code>sektor_billing_prefs</code>, khusus edisi Play):</strong> Maksimal 50 token pembelian Google Play terakhir disimpan secara lokal semata-mata untuk mencegah penambahan atau pemotongan token ganda.</li>
+        </ul>
+        <p class="muted">
+          Karena saldo token disimpan lokal di perangkat, saldo akan hilang jika aplikasi dihapus atau datanya dibersihkan.
+          Akses <strong>Sektor Pro</strong> (sekali bayar) terikat ke akun Google Play Anda dan dapat dipulihkan kapan saja pada perangkat yang kompatibel.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>4. Layanan Pihak Ketiga (Khusus Edisi Google Play)</h2>
+        <p>Jika Anda menggunakan edisi Google Play, SDK pihak ketiga berikut milik Google LLC berjalan di dalam proses UI utama (tidak pernah di dalam proses terisolasi <code>:usb</code>):</p>
+
+        <h3>a. Google AdMob (Iklan)</h3>
+        <p>
+          Sektor menampilkan iklan banner (bagi pengguna non-Pro saat <em>online</em>) serta iklan video berhadiah opsional (untuk mendapatkan token gratis).
+          Google Mobile Ads SDK dapat secara otomatis mengumpulkan dan membagikan data tertentu—seperti ID Iklan (Advertising ID) atau App Set ID, alamat IP (untuk perkiraan lokasi dan pencegahan penipuan), interaksi aplikasi (tayangan dan ketukan iklan), log <em>crash</em>, dan diagnostik—untuk menayangkan, mengukur, dan melindungi iklan.
+          Pengguna yang membuka <strong>Sektor Pro</strong> tidak akan melihat iklan.
+        </p>
+
+        <h3>b. Google User Messaging Platform (UMP)</h3>
+        <p>
+          Di wilayah yang mewajibkan persetujuan privasi (seperti EEA dan Inggris), Sektor menggunakan Google UMP untuk meminta dan menyimpan preferensi persetujuan iklan Anda sebelum memuat iklan.
+          Jika diwajibkan oleh hukum, Anda dapat meninjau ulang pilihan tersebut kapan saja melalui menu <strong>Info (i) &rarr; Pengaturan Privasi</strong>.
+        </p>
+
+        <h3>c. Google Play Billing</h3>
+        <p>
+          Pembelian dalam aplikasi opsional (<code>sektor_tokens_5</code> dan <code>sektor_pro_lifetime</code>) diproses sepenuhnya oleh Google Play.
+          Sektor tidak pernah menerima atau menyimpan nomor kartu kredit, detail rekening bank, atau alamat penagihan Anda; kami hanya menerima status verifikasi dan token pembelian dari Google Play.
+        </p>
+
+        <p>Untuk detail cara Google menangani data, silakan tinjau:</p>
+        <ul>
+          <li><a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Kebijakan Privasi Google</a></li>
+          <li><a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">Cara Google menggunakan informasi dari situs atau aplikasi yang menggunakan layanan kami</a></li>
+          <li><a href="https://support.google.com/admob/answer/6128543" target="_blank" rel="noopener noreferrer">Privasi &amp; Keamanan AdMob</a></li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>5. Unduh ISO Langsung &amp; Browser Mini</h2>
+        <p>
+          Saat Anda menggunakan fitur <strong>Unduh ISO</strong> (menempelkan tautan langsung atau membuka situs resmi sistem operasi di browser mini), perangkat Anda terhubung langsung ke situs atau <em>mirror</em> pihak ketiga tersebut dan mengalirkan file langsung ke drive USB.
+          Sektor tidak mem-<em>proxy</em>, mencatat, atau memantau riwayat penelusuran maupun unduhan Anda. Detail jaringan standar (seperti alamat IP, <em>cookie</em>, <em>user-agent</em>, atau <em>referer</em>) dikirim langsung antara perangkat Anda dan situs pihak ketiga sesuai kebijakan privasi masing-masing.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>6. Pemeriksaan Koneksi &amp; Pemblokir Iklan (Edisi Play)</h2>
+        <p>
+          Untuk pengguna non-Pro pada edisi Google Play, Sektor melakukan pemeriksaan ringan menggunakan <code>ConnectivityManager</code> Android dan resolusi DNS lokal (terhadap domain Google dan AdMob) guna mendeteksi apakah perangkat sedang <em>offline</em> atau memblokir domain iklan melalui DNS Pribadi.
+          Pemeriksaan ini berjalan sepenuhnya di perangkat agar aplikasi dapat menyembunyikan slot iklan kosong dan menjelaskan alasan video berhadiah tidak dapat dimuat. Tidak ada hasil pemeriksaan yang dikirim ke Sektor.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>7. Izin Aplikasi</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Izin</th>
+              <th>Tujuan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>USB Host (persetujuan per perangkat)</td>
+              <td>Berkomunikasi langsung dengan flashdisk USB OTG dan pembaca kartu SD yang terhubung.</td>
+            </tr>
+            <tr>
+              <td><code>INTERNET</code> &amp; <code>ACCESS_NETWORK_STATE</code></td>
+              <td>Mengunduh file ISO langsung ke USB, memeriksa status koneksi, serta (edisi Play) memuat iklan, formulir persetujuan, dan Play Billing.</td>
+            </tr>
+            <tr>
+              <td><code>FOREGROUND_SERVICE</code> &amp; <code>FOREGROUND_SERVICE_CONNECTED_DEVICE</code></td>
+              <td>Menjaga operasi USB berdurasi panjang (<em>flash</em>, salin, ekspor, unduh) tetap berjalan stabil dengan notifikasi progres yang terlihat.</td>
+            </tr>
+            <tr>
+              <td><code>WAKE_LOCK</code></td>
+              <td>Mencegah CPU perangkat tidur selama proses penulisan USB aktif agar data tidak rusak.</td>
+            </tr>
+            <tr>
+              <td><code>POST_NOTIFICATIONS</code></td>
+              <td>Menampilkan progres dan pemberitahuan selesai untuk operasi USB (Android 13+).</td>
+            </tr>
+            <tr>
+              <td><code>com.google.android.gms.permission.AD_ID</code></td>
+              <td>Khusus edisi Play. Digunakan oleh Google AdMob untuk penayangan iklan, tunduk pada persetujuan dan pengaturan privasi perangkat.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>8. Email Bantuan &amp; Masukan</h2>
+        <p>
+          Saat Anda mengetuk <strong>Bantuan &amp; Masukan</strong> di dalam aplikasi, Sektor membuka aplikasi email Anda dengan draf yang ditujukan ke
+          <a href="mailto:support.sektor.app@gmail.com">support.sektor.app@gmail.com</a> berisi info diagnostik dasar: versi aplikasi, versi/API Android, serta merek/model perangkat.
+          Tidak ada yang dikirim otomatis—Anda dapat meninjau, mengubah, atau membatalkan email sebelum mengirim. Email yang Anda kirim hanya digunakan untuk membalas pertanyaan dan meningkatkan aplikasi.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>9. Privasi Anak-Anak</h2>
+        <p>
+          Sektor adalah utilitas teknis umum yang tidak ditujukan untuk anak di bawah usia 13 tahun (atau batas usia minimum yang setara di wilayah Anda). Kami tidak secara sengaja mengumpulkan informasi pribadi dari anak-anak. Jika Anda yakin seorang anak telah mengirimkan informasi pribadi melalui email dukungan, silakan hubungi kami agar dapat segera dihapus.
+        </p>
+      </section>
+
+      <section class="card" id="hapus-data">
+        <h2>10. Penyimpanan &amp; Penghapusan Data</h2>
+        <ul>
+          <li><strong>Data Aplikasi Lokal:</strong> Anda dapat menghapus seluruh preferensi lokal, log, saldo token, dan <em>cache</em> token pembelian kapan saja dengan membersihkan penyimpanan Sektor di Setelan Android atau menghapus instalasi aplikasi.</li>
+          <li><strong>Email Dukungan:</strong> Untuk meminta penghapusan email yang pernah Anda kirim ke kotak masuk dukungan kami, kirimkan permintaan ke <a href="mailto:support.sektor.app@gmail.com">support.sektor.app@gmail.com</a> dari alamat email yang sama.</li>
+          <li><strong>Data Google AdMob &amp; Play:</strong> Karena Sektor tidak mengendalikan server Google, Anda dapat mengelola atau menghapus ID Iklan melalui <strong>Setelan Android &rarr; Google &rarr; Iklan</strong> (atau <strong>Privasi &rarr; Iklan</strong>), mengatur preferensi iklan di Akun Google Anda, atau meninjau <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Kebijakan Privasi Google</a>.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>11. Lisensi Sumber Terbuka</h2>
+        <p>
+          Sektor dilisensikan di bawah <strong>GNU General Public License v3.0 (GPLv3)</strong>.
+          Anda dapat membaca teks lisensi lengkap dan pemberitahuan pihak ketiga di dalam aplikasi melalui <strong>Info (i) &rarr; Lisensi &amp; Kode Sumber</strong>, atau mengunjungi repositori sumber kami di
+          <a href="https://github.com/Albedo1872/RufusDroid" target="_blank" rel="noopener noreferrer">github.com/Albedo1872/RufusDroid</a>.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>12. Perubahan Kebijakan Ini</h2>
+        <p>
+          Kami dapat memperbarui Kebijakan Privasi ini dari waktu ke waktu (misalnya saat memperbarui SDK pihak ketiga atau menambah fitur). Versi terbaru akan ditampilkan di halaman ini disertai tanggal berlaku yang diperbarui.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>13. Hubungi Kami</h2>
+        <p>
+          Jika Anda memiliki pertanyaan atau permintaan terkait privasi mengenai Sektor, silakan hubungi pengembang melalui:
+        </p>
+        <p><strong>Email:</strong> <a href="mailto:support.sektor.app@gmail.com">support.sektor.app@gmail.com</a></p>
+      </section>
+    </main>
+
+    <footer>
+      <span id="footer-text">&copy; 2026 Sektor. Licensed under GNU GPLv3.</span>
+    </footer>
+  </div>
+
+  <script>
+    function setLang(lang) {
+      var isId = lang === 'id';
+      document.getElementById('lang-en').classList.toggle('active', !isId);
+      document.getElementById('lang-id').classList.toggle('active', isId);
+      document.getElementById('btn-en').classList.toggle('active', !isId);
+      document.getElementById('btn-id').classList.toggle('active', isId);
+      document.documentElement.lang = isId ? 'id' : 'en';
+      document.title = isId ? 'Kebijakan Privasi — Sektor' : 'Privacy Policy — Sektor';
+      document.getElementById('footer-text').textContent = isId
+        ? '© 2026 Sektor. Dilisensikan di bawah GNU GPLv3.'
+        : '© 2026 Sektor. Licensed under GNU GPLv3.';
+    }
+
+    (function () {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var q = (params.get('lang') || '').toLowerCase();
+        if (q === 'id' || q === 'en') {
+          setLang(q);
+          return;
+        }
+        var nav = (navigator.language || '').toLowerCase();
+        if (nav === 'id' || nav.startsWith('id-') || nav === 'in' || nav.startsWith('in-')) {
+          setLang('id');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>
