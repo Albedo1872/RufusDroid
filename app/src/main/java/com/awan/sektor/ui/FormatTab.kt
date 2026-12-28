@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,7 +75,7 @@ fun FormatTab(
 
     GlassCard(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Format USB", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.format_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 FormatOperation.entries.forEachIndexed { index, op ->
@@ -83,14 +85,14 @@ fun FormatTab(
                         enabled = !isBusy,
                         shape = SegmentedButtonDefaults.itemShape(index, FormatOperation.entries.size)
                     ) {
-                        Text(if (op == FormatOperation.QUICK_FORMAT) "Format Cepat" else "Wipe 1 MB")
+                        Text(stringResource(if (op == FormatOperation.QUICK_FORMAT) R.string.format_op_quick else R.string.format_op_wipe))
                     }
                 }
             }
 
             if (request.operation == FormatOperation.WIPE_ONLY) {
                 Text(
-                    "Hapus tabel partisi (1 MB awal & akhir).",
+                    stringResource(R.string.format_wipe_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -104,7 +106,7 @@ fun FormatTab(
                     value = request.volumeLabel,
                     onValueChange = { onRequestChange(request.copy(volumeLabel = it.take(maxLabelLen))) },
                     enabled = !isBusy,
-                    label = { Text("Label volume") },
+                    label = { Text(stringResource(R.string.common_volume_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -115,11 +117,11 @@ fun FormatTab(
                     onExpandedChange = { if (!isBusy) schemeExpanded = it }
                 ) {
                     OutlinedTextField(
-                        value = request.scheme.label,
+                        value = request.scheme.localizedLabel(),
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("Tabel Partisi") },
+                        label = { Text(stringResource(R.string.common_partition_scheme)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = schemeExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -132,7 +134,7 @@ fun FormatTab(
                     ) {
                         PartitionScheme.entries.forEach { scheme ->
                             DropdownMenuItem(
-                                text = { Text(scheme.label) },
+                                text = { Text(scheme.localizedLabel()) },
                                 onClick = {
                                     onRequestChange(request.copy(scheme = scheme))
                                     schemeExpanded = false
@@ -152,7 +154,7 @@ fun FormatTab(
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("Sistem File") },
+                        label = { Text(stringResource(R.string.common_filesystem)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fsExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -167,7 +169,7 @@ fun FormatTab(
                         TargetFilesystem.entries.forEach { fs ->
                             val needsNative = fs == TargetFilesystem.NTFS || fs == TargetFilesystem.EXT4
                             val enabled = !needsNative || nativeAvailable
-                            val label = if (!enabled) "${fs.label} (engine native tidak tersedia)" else fs.label
+                            val label = if (!enabled) stringResource(R.string.format_fs_unavailable_fmt, fs.label) else fs.label
                             DropdownMenuItem(
                                 text = { Text(label) },
                                 enabled = enabled,
@@ -204,8 +206,8 @@ fun FormatTab(
                     TargetFilesystem.FAT32, TargetFilesystem.NTFS -> CLUSTER_OPTIONS.filter { it.first <= 64 * 1024 }
                     else -> CLUSTER_OPTIONS
                 }
-                val currentClusterLabel = visibleClusters.firstOrNull { it.first == request.clusterSizeBytes }?.second
-                    ?: "Otomatis (Default)"
+                val isExt4 = request.filesystem == TargetFilesystem.EXT4
+                val currentClusterLabel = localizedClusterLabel(request.clusterSizeBytes, isExt4)
 
                 ExposedDropdownMenuBox(
                     expanded = clusterExpanded,
@@ -216,7 +218,7 @@ fun FormatTab(
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text(if (request.filesystem == TargetFilesystem.EXT4) "Ukuran Blok" else "Ukuran Cluster") },
+                        label = { Text(stringResource(if (isExt4) R.string.format_block_size else R.string.format_cluster_size)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = clusterExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -227,9 +229,9 @@ fun FormatTab(
                         expanded = clusterExpanded,
                         onDismissRequest = { clusterExpanded = false }
                     ) {
-                        visibleClusters.forEach { (bytes, label) ->
+                        visibleClusters.forEach { (bytes, _) ->
                             DropdownMenuItem(
-                                text = { Text(label) },
+                                text = { Text(localizedClusterLabel(bytes, isExt4)) },
                                 onClick = {
                                     onRequestChange(request.copy(clusterSizeBytes = bytes))
                                     clusterExpanded = false
@@ -249,7 +251,7 @@ fun FormatTab(
                         enabled = !isBusy
                     )
                     Text(
-                        "Sejajarkan 4K",
+                        stringResource(R.string.common_align_4k),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
@@ -264,7 +266,7 @@ fun FormatTab(
                 ) {
                     Icon(Icons.Default.Close, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Batalkan")
+                    Text(stringResource(R.string.common_cancel_action))
                 }
             } else {
                 Button(
@@ -276,7 +278,7 @@ fun FormatTab(
                     Icon(Icons.Default.Build, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        if (request.operation == FormatOperation.WIPE_ONLY) "Hapus Tabel Partisi" else "Format Drive (${request.filesystem.label})"
+                        if (request.operation == FormatOperation.WIPE_ONLY) stringResource(R.string.format_btn_wipe) else stringResource(R.string.format_btn_format_fmt, request.filesystem.label)
                     )
                 }
             }

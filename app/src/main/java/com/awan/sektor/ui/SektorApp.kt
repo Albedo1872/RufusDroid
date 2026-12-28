@@ -1,5 +1,13 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.Email
+import android.widget.Toast
+import android.os.Build
+import android.content.ClipboardManager
+import android.content.ClipData
 import com.awan.sektor.monetization.AdNetworkStatus
 import com.awan.sektor.monetization.TokenStore
 import com.awan.sektor.monetization.TokenAction
@@ -227,7 +235,7 @@ fun SektorScreen(
         if (TokenStore.tryConsume(action)) {
             proceed()
         } else {
-            tokenSheetPrompt = "Butuh ${action.cost} token untuk ${action.label}. Saldo saat ini ${tokenState.balance}."
+            tokenSheetPrompt = context.getString(R.string.token_needed_prompt, action.cost, action.localizedLabel(context), tokenState.balance)
             showTokenSheet = true
         }
     }
@@ -458,7 +466,7 @@ fun SektorScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Keluar dari Sektor?",
+                        text = stringResource(R.string.exit_dialog_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
@@ -478,7 +486,7 @@ fun SektorScreen(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         ) {
-                            Text("Batal", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.common_cancel), fontWeight = FontWeight.SemiBold)
                         }
                         FilledTonalButton(
                             onClick = {
@@ -498,7 +506,7 @@ fun SektorScreen(
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer
                             )
                         ) {
-                            Text("Keluar", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.exit_dialog_confirm), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -543,14 +551,14 @@ fun SektorScreen(
                         SektorBrandLogo(modifier = Modifier.size(34.dp))
                         Column {
                             Text(
-                                "Sektor",
+                                stringResource(R.string.app_name),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "USB OTG",
+                                stringResource(R.string.header_subtitle),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -607,7 +615,7 @@ fun SektorScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = mode.label,
+                                        text = mode.localizedLabel(),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -641,7 +649,7 @@ fun SektorScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = layout.label,
+                                        text = layout.localizedLabel(),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -681,7 +689,7 @@ fun SektorScreen(
                         onClick = { showAboutDialog = true },
                         modifier = Modifier.size(38.dp)
                     ) {
-                        Icon(Icons.Default.Info, contentDescription = "Tentang Sektor", modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.Info, contentDescription = stringResource(R.string.cd_about_sektor), modifier = Modifier.size(22.dp))
                     }
                 }
             )
@@ -719,7 +727,12 @@ fun SektorScreen(
 
             if (effectiveLayoutMode == UiLayoutMode.STUDIO) {
                 // Floating Glass Capsule Tab Selector
-                val tabTitles = remember { listOf("ISO", "Ventoy", "Format", "File") }
+                val tabTitles = listOf(
+                    stringResource(R.string.tab_iso),
+                    stringResource(R.string.tab_ventoy),
+                    stringResource(R.string.tab_format),
+                    stringResource(R.string.tab_file)
+                )
                 val currentTab by remember(pagerState) { derivedStateOf { pagerState.currentPage } }
                 GlassSegmentedTabs(
                     titles = tabTitles,
@@ -1240,7 +1253,7 @@ FileManagerTab(
                         onInstallVentoyThemePreset(d, info, preset)
                     } else {
                         configHubInitialTab = null
-                        tokenSheetPrompt = "Butuh 1 token untuk Pasang Tema GRUB2. Saldo saat ini ${tokenState.balance}."
+                        tokenSheetPrompt = context.getString(R.string.token_needed_prompt, TokenAction.INSTALL_THEME.cost, TokenAction.INSTALL_THEME.localizedLabel(context), tokenState.balance)
                         showTokenSheet = true
                     }
                 }
@@ -1336,75 +1349,113 @@ FileManagerTab(
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
             icon = { SektorBrandLogo(modifier = Modifier.size(40.dp)) },
-            title = { Text("Sektor") },
+            title = { Text(stringResource(R.string.app_name)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "Utilitas USB OTG (GPLv3).",
+                        stringResource(R.string.about_tagline),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = glass.divider)
-                    Text("Versi: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.about_version_fmt, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), style = MaterialTheme.typography.bodySmall)
                     Text("ntfs-3g: ${NativeBridge.ntfs3gVersion}", style = MaterialTheme.typography.bodySmall)
                     Text("e2fsprogs: ${NativeBridge.e2fsprogsVersion}", style = MaterialTheme.typography.bodySmall)
                     Text("FAT/exFAT: FatFs R0.15+", style = MaterialTheme.typography.bodySmall)
                     Text("ISO Reader: UDF 1.02 + ISO9660/Joliet", style = MaterialTheme.typography.bodySmall)
                     ventoyPackageMeta?.let {
-                        Text("Ventoy paket: v${it.version}", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.about_ventoy_bundle_fmt, it.version), style = MaterialTheme.typography.bodySmall)
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "Komponen pihak ketiga: ntfs-3g (GPLv2+), e2fsprogs (LGPLv2.1), FatFs (BSD-style), Ventoy (GPLv3), UEFI:NTFS (GPLv3).",
+                        stringResource(R.string.about_third_party),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
             confirmButton = {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilledTonalButton(
+                    OutlinedButton(
                         onClick = {
                             showAboutDialog = false
-                            val pkg = context.packageName
-                            val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            try {
-                                context.startActivity(market)
-                            } catch (_: ActivityNotFoundException) {
-                                runCatching { context.startActivity(web) }
-                            }
+                            openSupportEmail(context)
                         },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
+                            .fillMaxWidth()
+                            .height(38.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Star,
+                            imageVector = Icons.Default.Email,
                             contentDescription = null,
-                            tint = Color(0xFFF59E0B),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Beri Rating", fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                    FilledTonalButton(
-                        onClick = { showAboutDialog = false },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        Text(
+                            text = stringResource(R.string.support_and_feedback),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Tutup", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        FilledTonalButton(
+                            onClick = {
+                                showAboutDialog = false
+                                val pkg = context.packageName
+                                val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try {
+                                    context.startActivity(market)
+                                } catch (_: ActivityNotFoundException) {
+                                    runCatching { context.startActivity(web) }
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = null,
+                                tint = Color(0xFFF59E0B),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.about_rate_app),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        FilledTonalButton(
+                            onClick = { showAboutDialog = false },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.common_close),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1417,9 +1468,7 @@ FileManagerTab(
             promptMessage = tokenSheetPrompt,
             onDismiss = { showTokenSheet = false },
             onContactSupport = {
-                val support = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Albedo1872/RufusDroid/issues"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { context.startActivity(support) }
+                openSupportEmail(context)
             }
         )
     }
@@ -1428,14 +1477,14 @@ FileManagerTab(
     if (isProbingAny || isEjectingAny) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Mohon Tunggu...") },
+            title = { Text(stringResource(R.string.common_please_wait)) },
             text = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp)
-                    Text(if (isEjectingAny) "Mengeluarkan Drive USB..." else "Membaca Data USB...")
+                    Text(stringResource(if (isEjectingAny) R.string.usb_ejecting_modal else R.string.usb_reading_modal))
                 }
             },
             confirmButton = {}
@@ -1448,9 +1497,9 @@ FileManagerTab(
             if (tokenState.isPro) {
                 ""
             } else if (tokenState.isEnforced) {
-                "\n\nBiaya: ${action.cost} token (saldo: ${tokenState.balance})"
+                context.getString(R.string.token_cost_note_fmt, action.cost, tokenState.balance)
             } else {
-                "\n\nBiaya: ${action.cost} token (pratinjau — belum dipotong)"
+                context.getString(R.string.token_cost_note_preview_fmt, action.cost)
             }
         }
         val confirmWithTokens: (TokenAction, () -> Unit) -> Unit = { action, proceed ->
@@ -1458,14 +1507,14 @@ FileManagerTab(
                 proceed()
             } else {
                 onDismissConfirm()
-                tokenSheetPrompt = "Butuh ${action.cost} token untuk ${action.label}. Saldo saat ini ${tokenState.balance}."
+                tokenSheetPrompt = context.getString(R.string.token_needed_prompt, action.cost, action.localizedLabel(context), tokenState.balance)
                 showTokenSheet = true
             }
         }
         val capacityLine = when (val probe = probeStates[selectedDrive.deviceId]) {
             is UsbProbeState.Ready -> Formatters.formatDriveCapacity(probe.capacityBytes)
-            is UsbProbeState.Probing -> "Sedang membaca..."
-            else -> "Belum terbaca"
+            is UsbProbeState.Probing -> stringResource(R.string.usb_capacity_reading)
+            else -> stringResource(R.string.usb_capacity_unread)
         }
 
         if (confirmAction == PendingActionType.FLASH && selectedIso != null) {
@@ -1477,20 +1526,23 @@ FileManagerTab(
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Warning, contentDescription = null) },
-                title = { Text("Hapus & Timpa Drive USB?") },
+                title = { Text(stringResource(R.string.confirm_flash_title)) },
                 text = {
+                    val persistLine = if (effectivePersistence != null) {
+                        val pSize = if (effectivePersistence.useAllRemaining) stringResource(R.string.confirm_all_remaining) else Formatters.formatBytes(effectivePersistence.sizeBytes.coerceAtMost(maxPersist))
+                        stringResource(R.string.confirm_flash_persist_line, effectivePersistence.effectiveLabel, pSize)
+                    } else ""
                     Text(
-                        "SEMUA DATA pada drive berikut akan hilang permanen:\n\n" +
-                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
-                            "Kapasitas: $capacityLine\n" +
-                            "Image: ${selectedIso!!.displayName}\n" +
-                            "Ukuran: ${Formatters.formatBytes(selectedIso!!.sizeBytes)}\n" +
-                            "Verifikasi: ${verifyMode.label}\n" +
-                            if (effectivePersistence != null) {
-                                val pSize = if (effectivePersistence.useAllRemaining) "Semua sisa ruang" else Formatters.formatBytes(effectivePersistence.sizeBytes.coerceAtMost(maxPersist))
-                                "Persistensi: ext4 (${effectivePersistence.effectiveLabel}, $pSize)\n\n"
-                            } else { "\n" } +
-                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung." + tokenCostNote(TokenAction.FLASH)
+                        stringResource(
+                            R.string.confirm_flash_body,
+                            selectedDrive.displayTitle,
+                            selectedDrive.vidPid,
+                            capacityLine,
+                            selectedIso!!.displayName,
+                            Formatters.formatBytes(selectedIso!!.sizeBytes),
+                            verifyMode.localizedLabel(),
+                            persistLine
+                        ) + tokenCostNote(TokenAction.FLASH)
                     )
                 },
                 confirmButton = {
@@ -1498,11 +1550,11 @@ FileManagerTab(
                         onClick = { confirmWithTokens(TokenAction.FLASH) { onConfirmFlash(selectedDrive, selectedIso!!, verifyMode, highSpeed, effectivePersistence) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Ya, Mulai Flash")
+                        Text(stringResource(R.string.confirm_flash_btn))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismissConfirm) { Text("Batal") }
+                    TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.common_cancel)) }
                 }
             )
         } else if (confirmAction == PendingActionType.WINDOWS_ISO && selectedIso != null) {
@@ -1511,22 +1563,25 @@ FileManagerTab(
                 if (windowsRequest.bypassOnlineAccount) add("BypassNRO")
                 if (windowsRequest.disableBitLocker) add("No BitLocker")
                 if (windowsRequest.disableDataCollection) add("No Telemetry")
-                if (windowsRequest.localUsername.isNotBlank()) add("User: ${windowsRequest.localUsername.trim()}")
+                if (windowsRequest.localUsername.isNotBlank()) add(stringResource(R.string.confirm_win_user_fmt, windowsRequest.localUsername.trim()))
             }
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Warning, contentDescription = null) },
-                title = { Text("Buat USB Windows & Hapus Drive?") },
+                title = { Text(stringResource(R.string.confirm_win_title)) },
                 text = {
+                    val optSummary = opts.ifEmpty { listOf(stringResource(R.string.common_standard)) }.joinToString(", ")
                     Text(
-                        "SEMUA DATA pada drive berikut akan hilang permanen:\n\n" +
-                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
-                            "Kapasitas: $capacityLine\n" +
-                            "ISO: ${selectedIso!!.displayName}\n" +
-                            "Layout: ${windowsRequest.scheme.name} · NTFS + UEFI:NTFS\n" +
-                            "Label: ${windowsRequest.volumeLabel.ifBlank { "WIN_INSTALL" }}\n" +
-                            "Opsi: ${opts.ifEmpty { listOf("Standar") }.joinToString(", ")}\n\n" +
-                            "Pastikan ini drive yang benar dan jangan cabut selama proses berlangsung." + tokenCostNote(TokenAction.WINDOWS_ISO)
+                        stringResource(
+                            R.string.confirm_win_body,
+                            selectedDrive.displayTitle,
+                            selectedDrive.vidPid,
+                            capacityLine,
+                            selectedIso!!.displayName,
+                            windowsRequest.scheme.name,
+                            windowsRequest.volumeLabel.ifBlank { "WIN_INSTALL" },
+                            optSummary
+                        ) + tokenCostNote(TokenAction.WINDOWS_ISO)
                     )
                 },
                 confirmButton = {
@@ -1534,31 +1589,37 @@ FileManagerTab(
                         onClick = { confirmWithTokens(TokenAction.WINDOWS_ISO) { onConfirmWindowsIso(selectedDrive, selectedIso!!, windowsRequest, highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Ya, Buat USB Windows")
+                        Text(stringResource(R.string.confirm_win_btn))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismissConfirm) { Text("Batal") }
+                    TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.common_cancel)) }
                 }
             )
         } else if (confirmAction == PendingActionType.FORMAT) {
             val detail = if (formatRequest.operation == FormatOperation.WIPE_ONLY) {
-                "Operasi: Hapus Tabel Partisi (Wipe 1 MB)"
+                stringResource(R.string.confirm_format_detail_wipe)
             } else {
-                "Operasi: Format Cepat (${formatRequest.scheme.name} · ${formatRequest.filesystem.label})\n" +
-                    "Label: ${formatRequest.volumeLabel.ifBlank { "(tanpa label)" }}"
+                stringResource(
+                    R.string.confirm_format_detail_quick,
+                    formatRequest.scheme.name,
+                    formatRequest.filesystem.label,
+                    formatRequest.volumeLabel.ifBlank { stringResource(R.string.common_no_label) }
+                )
             }
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Warning, contentDescription = null) },
-                title = { Text("Konfirmasi Format / Wipe?") },
+                title = { Text(stringResource(R.string.confirm_format_title)) },
                 text = {
                     Text(
-                        "SEMUA DATA pada drive berikut akan hilang permanen:\n\n" +
-                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
-                            "Kapasitas: $capacityLine\n" +
-                            "$detail\n\n" +
-                            "Pastikan ini flashdisk/SD card yang benar." + tokenCostNote(TokenAction.FORMAT)
+                        stringResource(
+                            R.string.confirm_format_body,
+                            selectedDrive.displayTitle,
+                            selectedDrive.vidPid,
+                            capacityLine,
+                            detail
+                        ) + tokenCostNote(TokenAction.FORMAT)
                     )
                 },
                 confirmButton = {
@@ -1566,81 +1627,88 @@ FileManagerTab(
                         onClick = { confirmWithTokens(TokenAction.FORMAT) { onConfirmFormat(selectedDrive, formatRequest, highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Ya, Lanjutkan")
+                        Text(stringResource(R.string.confirm_format_btn))
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = onDismissConfirm) { Text("Batal") }
+                    TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.common_cancel)) }
                 }
             )
         } else if (confirmAction == PendingActionType.VENTOY_INSTALL) {
-            val sbText = if (ventoyRequest.secureBoot || ventoyPackageMeta?.nosbSupported == false) "Aktif" else "Nonaktif"
+            val sbText = stringResource(if (ventoyRequest.secureBoot || ventoyPackageMeta?.nosbSupported == false) R.string.common_enabled else R.string.common_disabled)
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Warning, contentDescription = null) },
-                title = { Text("Instal Ventoy?") },
+                title = { Text(stringResource(R.string.confirm_ventoy_install_title)) },
                 text = {
                     Text(
-                        "SEMUA DATA pada drive berikut akan dihapus permanen:\n\n" +
-                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
-                            "Kapasitas: $capacityLine\n" +
-                            "Versi: ${ventoyPackageMeta?.version ?: "-"}\n" +
-                            "Partisi: ${ventoyRequest.scheme.name} · ${ventoyRequest.filesystem.label}\n" +
-                            "Secure Boot: $sbText\n\n" +
-                            "Setelah selesai, cabut & colok ulang lalu salin ISO ke partisi Ventoy." + tokenCostNote(TokenAction.VENTOY_INSTALL)
+                        stringResource(
+                            R.string.confirm_ventoy_install_body,
+                            selectedDrive.displayTitle,
+                            selectedDrive.vidPid,
+                            capacityLine,
+                            ventoyPackageMeta?.version ?: "-",
+                            ventoyRequest.scheme.name,
+                            ventoyRequest.filesystem.label,
+                            sbText
+                        ) + tokenCostNote(TokenAction.VENTOY_INSTALL)
                     )
                 },
                 confirmButton = {
                     Button(
                         onClick = { confirmWithTokens(TokenAction.VENTOY_INSTALL) { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.INSTALL), highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) { Text("Ya, Instal") }
+                    ) { Text(stringResource(R.string.confirm_ventoy_install_btn)) }
                 },
-                dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
+                dismissButton = { TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.common_cancel)) } }
             )
         } else if (confirmAction == PendingActionType.VENTOY_UPDATE) {
-            val sbText = if (ventoyRequest.secureBoot || ventoyPackageMeta?.nosbSupported == false) "Aktif" else "Nonaktif"
+            val sbText = stringResource(if (ventoyRequest.secureBoot || ventoyPackageMeta?.nosbSupported == false) R.string.common_enabled else R.string.common_disabled)
             val oldVer = (selectedProbe as? UsbProbeState.Ready)?.ventoyInfo?.version ?: "?"
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Info, contentDescription = null) },
-                title = { Text("Perbarui Ventoy?") },
+                title = { Text(stringResource(R.string.confirm_ventoy_update_title)) },
                 text = {
                     Text(
-                        "Operasi ini hanya memperbarui bootloader & partisi VTOYEFI. File ISO di partisi utama TIDAK akan dihapus.\n\n" +
-                            "Target: ${selectedDrive.displayTitle}\n" +
-                            "Versi: $oldVer → ${ventoyPackageMeta?.version ?: "-"}\n" +
-                            "Secure Boot: $sbText\n\n" +
-                            "Jangan cabut drive selama proses berlangsung." + tokenCostNote(TokenAction.VENTOY_UPDATE)
+                        stringResource(
+                            R.string.confirm_ventoy_update_body,
+                            selectedDrive.displayTitle,
+                            oldVer,
+                            ventoyPackageMeta?.version ?: "-",
+                            sbText
+                        ) + tokenCostNote(TokenAction.VENTOY_UPDATE)
                     )
                 },
                 confirmButton = {
                     Button(
                         onClick = { confirmWithTokens(TokenAction.VENTOY_UPDATE) { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.UPDATE), highSpeed) } }
-                    ) { Text("Ya, Perbarui") }
+                    ) { Text(stringResource(R.string.confirm_ventoy_update_btn)) }
                 },
-                dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
+                dismissButton = { TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.common_cancel)) } }
             )
         } else if (confirmAction == PendingActionType.VENTOY_CLEAN) {
             AlertDialog(
                 onDismissRequest = onDismissConfirm,
                 icon = { Icon(Icons.Default.Warning, contentDescription = null) },
-                title = { Text("Bersihkan Ventoy?") },
+                title = { Text(stringResource(R.string.confirm_ventoy_clean_title)) },
                 text = {
                     Text(
-                        "Bootloader Ventoy, header VTOYEFI, dan seluruh tabel partisi akan dihapus (SEMUA DATA hilang).\n\n" +
-                            "Target: ${selectedDrive.displayTitle} (${selectedDrive.vidPid})\n" +
-                            "Kapasitas: $capacityLine\n\n" +
-                            "Setelah dibersihkan, format drive di tab Format agar terbaca kembali oleh OS." + tokenCostNote(TokenAction.VENTOY_CLEAN)
+                        stringResource(
+                            R.string.confirm_ventoy_clean_body,
+                            selectedDrive.displayTitle,
+                            selectedDrive.vidPid,
+                            capacityLine
+                        ) + tokenCostNote(TokenAction.VENTOY_CLEAN)
                     )
                 },
                 confirmButton = {
                     Button(
                         onClick = { confirmWithTokens(TokenAction.VENTOY_CLEAN) { onConfirmVentoy(selectedDrive, ventoyRequest.copy(operation = VentoyOperation.CLEAN), highSpeed) } },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) { Text("Ya, Bersihkan") }
+                    ) { Text(stringResource(R.string.confirm_ventoy_clean_btn)) }
                 },
-                dismissButton = { TextButton(onClick = onDismissConfirm) { Text("Batal") } }
+                dismissButton = { TextButton(onClick = onDismissConfirm) { Text(stringResource(R.string.common_cancel)) } }
             )
         }
     }
@@ -1667,18 +1735,18 @@ private fun UsbDeviceCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Perangkat USB",
+                    stringResource(R.string.usb_card_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
                 IconButton(onClick = onRefresh, enabled = !isBusy, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh USB")
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_refresh_usb))
                 }
             }
 
             if (drives.isEmpty()) {
                 Text(
-                    "Belum ada USB terhubung.",
+                    stringResource(R.string.usb_none_connected),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1732,7 +1800,7 @@ private fun UsbDeviceCard(
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         modifier = Modifier.height(28.dp)
                                     ) {
-                                        Text("Keluarkan", style = MaterialTheme.typography.labelMedium)
+                                        Text(stringResource(R.string.usb_eject), style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -1745,7 +1813,7 @@ private fun UsbDeviceCard(
                             when {
                                 !drive.isBotSupported -> {
                                     Text(
-                                        if (drive.isUaspDetected) "UASP-only (belum didukung)" else "Protokol tidak didukung",
+                                        stringResource(if (drive.isUaspDetected) R.string.usb_uasp_unsupported else R.string.usb_protocol_unsupported),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error
                                     )
@@ -1757,7 +1825,7 @@ private fun UsbDeviceCard(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "Perlu izin akses USB",
+                                            stringResource(R.string.usb_permission_needed),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.weight(1f)
@@ -1767,34 +1835,34 @@ private fun UsbDeviceCard(
                                             enabled = !isBusy,
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Izinkan", style = MaterialTheme.typography.labelMedium)
+                                            Text(stringResource(R.string.usb_allow), style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
                                 probe is UsbProbeState.Probing -> {
                                     Text(
-                                        "Membaca kapasitas...",
+                                        stringResource(R.string.usb_reading_capacity),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 probe is UsbProbeState.Ejecting -> {
                                     Text(
-                                        "Mengeluarkan drive...",
+                                        stringResource(R.string.usb_ejecting_drive),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 probe is UsbProbeState.Ejected -> {
                                     Text(
-                                        "Aman dicabut · Tekan Refresh untuk baca ulang",
+                                        stringResource(R.string.usb_safe_to_remove_refresh),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.secondary
                                     )
                                 }
                                 probe is UsbProbeState.Ready -> {
                                     Text(
-                                        "${Formatters.formatDriveCapacity(probe.capacityBytes)} · ${probe.blockSize} B/sektor",
+                                        stringResource(R.string.usb_capacity_sector_fmt, Formatters.formatDriveCapacity(probe.capacityBytes), probe.blockSize),
                                         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -1805,12 +1873,12 @@ private fun UsbDeviceCard(
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         StatusPill(
-                                            text = "BOT siap",
+                                            text = stringResource(R.string.usb_pill_bot_ready),
                                             textColor = glass.statusSuccess,
                                             containerColor = glass.statusSuccessBg
                                         )
                                         StatusPill(
-                                            text = "Izin aktif",
+                                            text = stringResource(R.string.usb_pill_perm_granted),
                                             textColor = MaterialTheme.colorScheme.primary,
                                             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                         )
@@ -1830,7 +1898,7 @@ private fun UsbDeviceCard(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "Gagal baca ukuran (cek kartu/hub)",
+                                            stringResource(R.string.usb_probe_error),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.weight(1f)
@@ -1840,13 +1908,13 @@ private fun UsbDeviceCard(
                                             enabled = !isBusy,
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                         ) {
-                                            Text("Coba Lagi", style = MaterialTheme.typography.labelMedium)
+                                            Text(stringResource(R.string.common_retry), style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
                                 else -> {
                                     Text(
-                                        "BOT siap · Izin aktif",
+                                        stringResource(R.string.usb_bot_ready_inline),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -1913,7 +1981,7 @@ private fun LiveLogCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        "Live Log",
+                        stringResource(R.string.log_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1930,14 +1998,14 @@ private fun LiveLogCard(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp)
                     ) {
-                        Text("Copy", fontSize = 12.sp)
+                        Text(stringResource(R.string.common_copy), fontSize = 12.sp)
                     }
                     IconButton(
                         onClick = { FlashStateHolder.clearLogs() },
                         enabled = logs.isNotEmpty(),
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = "Clear log", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_clear_log), modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = { onExpandedChange(!expanded) },
@@ -1945,7 +2013,7 @@ private fun LiveLogCard(
                     ) {
                         Icon(
                             if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                            contentDescription = if (expanded) "Sembunyikan log" else "Tampilkan log",
+                            contentDescription = stringResource(if (expanded) R.string.cd_hide_log else R.string.cd_show_log),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1998,7 +2066,7 @@ private fun LiveLogCard(
                         if (visibleLogs.isEmpty()) {
                             item {
                                 Text(
-                                    "Belum ada log.",
+                                    stringResource(R.string.log_empty),
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2076,7 +2144,7 @@ private fun ProgressCard(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.height(30.dp)
                     ) {
-                        Text("Batalkan", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.common_cancel_action), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -2118,7 +2186,7 @@ private fun ProgressCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Aman dicabut setelah dikeluarkan.",
+                                text = stringResource(R.string.progress_safe_after_eject),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f)
@@ -2128,12 +2196,12 @@ private fun ProgressCard(
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                 modifier = Modifier.height(32.dp)
                             ) {
-                                Text("Keluarkan", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.usb_eject), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     } else if (isEjected) {
                         Text(
-                            text = "Drive sudah dikeluarkan. Aman dicabut.",
+                            text = stringResource(R.string.progress_already_ejected),
                             style = MaterialTheme.typography.labelSmall,
                             color = glass.statusSuccess
                         )
@@ -2162,7 +2230,7 @@ private fun ProgressCard(
                 else -> {
                     if (flashState.totalBytes > 0L) {
                         val pct = (flashState.progressFraction * 100f).toInt()
-                        val prefix = if (flashState.status == FlashStatus.VERIFYING) "Verifikasi " else ""
+                        val prefix = if (flashState.status == FlashStatus.VERIFYING) stringResource(R.string.progress_verifying) + " " else ""
                         Text(
                             text = String.format(
                                 Locale.US,
@@ -2206,5 +2274,39 @@ private fun ProgressCard(
                 )
             }
         }
+    }
+}
+private fun openSupportEmail(context: Context) {
+    val email = context.getString(R.string.support_email)
+    val subject = context.getString(R.string.support_email_subject, BuildConfig.VERSION_NAME)
+    val device = listOf(Build.MANUFACTURER, Build.MODEL)
+        .filter { it.isNotBlank() }
+        .distinct()
+        .joinToString(" ")
+    val body = context.getString(
+        R.string.support_email_body,
+        BuildConfig.VERSION_NAME,
+        BuildConfig.VERSION_CODE,
+        Build.VERSION.RELEASE.orEmpty().ifBlank { Build.VERSION.SDK_INT.toString() },
+        Build.VERSION.SDK_INT,
+        device.ifBlank { "Android" }
+    )
+    val intent = Intent(Intent.ACTION_SENDTO).apply {
+        data = Uri.parse("mailto:")
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(email))
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, body)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("email", email))
+        Toast.makeText(
+            context,
+            context.getString(R.string.support_email_copied, email),
+            Toast.LENGTH_LONG
+        ).show()
     }
 }

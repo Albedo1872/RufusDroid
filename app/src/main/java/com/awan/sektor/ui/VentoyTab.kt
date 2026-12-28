@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,15 +82,15 @@ fun VentoyTab(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ventoy Multiboot", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.ventoy_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Versi aplikasi", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.ventoy_version_app), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        text = packageMeta?.version ?: "Tidak tersedia",
+                        text = packageMeta?.version ?: stringResource(R.string.common_unavailable),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = if (hasAssets) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
@@ -98,10 +100,10 @@ fun VentoyTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Versi di USB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.ventoy_version_usb), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val deviceLabel = when {
-                        diskInfo == null -> "Belum terinstal"
-                        needsUpdate -> "${diskInfo.version} (ada update)"
+                        diskInfo == null -> stringResource(R.string.ventoy_not_installed)
+                        needsUpdate -> stringResource(R.string.ventoy_update_available_fmt, diskInfo.version)
                         else -> diskInfo.version
                     }
                     Text(
@@ -118,12 +120,12 @@ fun VentoyTab(
 
                 if (diskInfo != null) {
                     val sbText = when (diskInfo.secureBoot) {
-                        true -> "Aktif"
-                        false -> "Nonaktif"
-                        null -> "Tidak diketahui"
+                        true -> stringResource(R.string.common_enabled)
+                        false -> stringResource(R.string.common_disabled)
+                        null -> stringResource(R.string.common_unknown)
                     }
                     Text(
-                        text = "Detail: ${diskInfo.scheme.name} · ${diskInfo.part1Fs ?: "?"} · Secure Boot: $sbText",
+                        text = stringResource(R.string.ventoy_detail_fmt, diskInfo.scheme.name, diskInfo.part1Fs ?: "?", sbText),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -131,7 +133,7 @@ fun VentoyTab(
 
                 if (!hasAssets) {
                     Text(
-                        "Aset resmi Ventoy belum dibundel (wajar jika APK di-compile lokal tanpa GitHub Actions).",
+                        stringResource(R.string.ventoy_assets_missing),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -146,11 +148,11 @@ fun VentoyTab(
                     onExpandedChange = { if (!isBusy) schemeExpanded = it }
                 ) {
                     OutlinedTextField(
-                        value = request.scheme.label,
+                        value = request.scheme.localizedLabel(),
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("*Tabel Partisi") },
+                        label = { Text(stringResource(R.string.ventoy_label_scheme)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = schemeExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -163,7 +165,7 @@ fun VentoyTab(
                     ) {
                         PartitionScheme.entries.forEach { scheme ->
                             DropdownMenuItem(
-                                text = { Text(scheme.label) },
+                                text = { Text(scheme.localizedLabel()) },
                                 onClick = {
                                     onRequestChange(request.copy(scheme = scheme))
                                     schemeExpanded = false
@@ -182,7 +184,7 @@ fun VentoyTab(
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("*Sistem File") },
+                        label = { Text(stringResource(R.string.ventoy_label_fs)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = fsExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -196,7 +198,7 @@ fun VentoyTab(
                         val ntfsAvailable = NativeBridge.isLoaded
                         TargetFilesystem.entries.filter { it != TargetFilesystem.EXT4 }.forEach { fs ->
                             val enabled = fs != TargetFilesystem.NTFS || ntfsAvailable
-                            val label = if (!enabled) "NTFS (engine native tidak tersedia)" else fs.label
+                            val label = if (!enabled) stringResource(R.string.ventoy_ntfs_unavailable) else fs.label
                             DropdownMenuItem(
                                 text = { Text(label) },
                                 enabled = enabled,
@@ -216,8 +218,7 @@ fun VentoyTab(
                 } else {
                     VENTOY_CLUSTER_OPTIONS
                 }
-                val clusterLabel = visibleClusters.firstOrNull { it.first == request.clusterSizeBytes }?.second
-                    ?: "Otomatis (Default)"
+                val clusterLabel = localizedClusterLabel(request.clusterSizeBytes)
 
                 ExposedDropdownMenuBox(
                     expanded = clusterExpanded,
@@ -228,7 +229,7 @@ fun VentoyTab(
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("*Ukuran Cluster") },
+                        label = { Text(stringResource(R.string.ventoy_label_cluster)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = clusterExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -239,9 +240,9 @@ fun VentoyTab(
                         expanded = clusterExpanded,
                         onDismissRequest = { clusterExpanded = false }
                     ) {
-                        visibleClusters.forEach { (bytes, label) ->
+                        visibleClusters.forEach { (bytes, _) ->
                             DropdownMenuItem(
-                                text = { Text(label) },
+                                text = { Text(localizedClusterLabel(bytes)) },
                                 onClick = {
                                     onRequestChange(request.copy(clusterSizeBytes = bytes))
                                     clusterExpanded = false
@@ -273,7 +274,7 @@ fun VentoyTab(
                         onCheckedChange = { onRequestChange(request.copy(align4k = it)) },
                         enabled = !isBusy
                     )
-                    Text("Sejajarkan 4K", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.common_align_4k), style = MaterialTheme.typography.bodyMedium)
                 }
 
                 if (isBusy) {
@@ -284,7 +285,7 @@ fun VentoyTab(
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Batalkan")
+                        Text(stringResource(R.string.common_cancel_action))
                     }
                 } else {
                     Row(
@@ -298,7 +299,7 @@ fun VentoyTab(
                         ) {
                             Icon(Icons.Default.Build, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Instal")
+                            Text(stringResource(R.string.ventoy_btn_install))
                         }
                         FilledTonalButton(
                             onClick = { onAction(VentoyOperation.UPDATE) },
@@ -307,7 +308,7 @@ fun VentoyTab(
                         ) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Perbarui")
+                            Text(stringResource(R.string.ventoy_btn_update))
                         }
                     }
 
@@ -323,7 +324,7 @@ fun VentoyTab(
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Bersihkan")
+                            Text(stringResource(R.string.ventoy_btn_clean))
                         }
                         OutlinedButton(
                             onClick = { onOpenConfigHub(0) },
@@ -332,7 +333,7 @@ fun VentoyTab(
                         ) {
                             Icon(Icons.Default.Settings, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Konfigurasi")
+                            Text(stringResource(R.string.ventoy_btn_config))
                         }
                     }
                     if (diskInfo != null && NativeBridge.isLoaded && onOpenVentoyFolder != null) {
@@ -345,14 +346,14 @@ fun VentoyTab(
                                 enabled = canRun,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Kelola /ventoy")
+                                Text(stringResource(R.string.ventoy_btn_manage_folder))
                             }
                             OutlinedButton(
                                 onClick = { onOpenVentoyFolder("/") },
                                 enabled = canRun,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Buka File")
+                                Text(stringResource(R.string.ventoy_btn_open_files))
                             }
                         }
                         if (onDownloadToVentoy != null) {
@@ -361,7 +362,7 @@ fun VentoyTab(
                                 enabled = canRun,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Unduh ISO")
+                                Text(stringResource(R.string.ventoy_btn_download_iso))
                             }
                         }
                         Row(
@@ -374,7 +375,7 @@ fun VentoyTab(
                                     enabled = canRun,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Persistence (.dat)", maxLines = 1)
+                                    Text(stringResource(R.string.ventoy_btn_persistence), maxLines = 1)
                                 }
                             }
                             OutlinedButton(
@@ -382,7 +383,7 @@ fun VentoyTab(
                                 enabled = canRun,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("Tema GRUB2", maxLines = 1)
+                                Text(stringResource(R.string.ventoy_btn_grub_theme), maxLines = 1)
                             }
                         }
                     }

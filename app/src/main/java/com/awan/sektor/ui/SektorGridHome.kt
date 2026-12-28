@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -132,7 +134,7 @@ fun SektorGridLauncher(
                                 accent = accent
                             )
                             Text(
-                                text = task.title,
+                                text = task.localizedTitle(),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -140,7 +142,7 @@ fun SektorGridLauncher(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = task.subtitle,
+                                text = task.localizedSubtitle(),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -183,19 +185,19 @@ fun SektorFocusedTaskHeader(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali"
+                    contentDescription = stringResource(R.string.cd_back)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = task.title,
+                    text = task.localizedTitle(),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = task.subtitle,
+                    text = task.localizedSubtitle(),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

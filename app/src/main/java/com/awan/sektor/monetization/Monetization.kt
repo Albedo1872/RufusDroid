@@ -1,5 +1,6 @@
 package com.awan.sektor.monetization
 
+import com.awan.sektor.R
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -332,23 +333,28 @@ object NoOpMonetizationProvider : MonetizationProvider {
 
     override suspend fun showRewardedAd(activity: Activity?): RewardResult {
         delay(500L)
-        return RewardResult.Unavailable("Layanan iklan belum terhubung pada build ini.")
+        val ctx = activity ?: MonetizationManager.appContext
+        return RewardResult.Unavailable(ctx?.getString(R.string.mon_ad_unavailable) ?: "Ad service is not connected in this build.")
     }
 
     override suspend fun purchase(activity: Activity?, product: StoreProduct): PurchaseResult {
         delay(250L)
-        return PurchaseResult.Unavailable("Pembelian tersedia setelah Sektor rilis di Google Play.")
+        val ctx = activity ?: MonetizationManager.appContext
+        return PurchaseResult.Unavailable(ctx?.getString(R.string.mon_purchase_unavailable) ?: "Purchases will be available once Sektor launches on Google Play.")
     }
 
     override suspend fun restorePurchases(context: Context): RestoreResult {
         delay(250L)
-        return RestoreResult.Unavailable("Pemulihan Pro tersedia setelah Google Play Billing aktif.")
+        return RestoreResult.Unavailable(context.getString(R.string.mon_restore_unavailable))
     }
 
     override fun onOperationCompleted(activity: Activity?) = Unit
 }
 
 object MonetizationManager {
+    @Volatile
+    internal var appContext: Context? = null
+
     @Volatile
     var provider: MonetizationProvider = NoOpMonetizationProvider
 
@@ -365,6 +371,7 @@ object MonetizationManager {
 
     fun initialize(context: Context) {
         val appCtx = context.applicationContext
+        appContext = appCtx
         TokenStore.init(appCtx)
         _networkStatus.value = AdNetworkChecker.quickCheck(appCtx)
         if (isEnabled) {
@@ -413,7 +420,7 @@ object MonetizationManager {
         val quick = AdNetworkChecker.quickCheck(context)
         if (quick == AdNetworkStatus.OFFLINE) {
             _networkStatus.value = AdNetworkStatus.OFFLINE
-            return PurchaseResult.Unavailable("Tidak ada koneksi internet. Hubungkan Wi-Fi atau data seluler.")
+            return PurchaseResult.Unavailable(context.getString(R.string.mon_no_internet_hint))
         }
         val result = provider.purchase(activity, product)
         if (result is PurchaseResult.Success) {
@@ -430,7 +437,7 @@ object MonetizationManager {
         val quick = AdNetworkChecker.quickCheck(context)
         if (quick == AdNetworkStatus.OFFLINE) {
             _networkStatus.value = AdNetworkStatus.OFFLINE
-            return RestoreResult.Unavailable("Tidak ada koneksi internet. Hubungkan Wi-Fi atau data seluler.")
+            return RestoreResult.Unavailable(context.getString(R.string.mon_no_internet_hint))
         }
         val result = provider.restorePurchases(context.applicationContext)
         if (result is RestoreResult.RestoredPro) {

@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Immutable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -140,7 +142,7 @@ fun FileManagerTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Kelola File",
+                        stringResource(R.string.fm_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
@@ -149,26 +151,26 @@ fun FileManagerTab(
                         if (state.isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            Icon(Icons.Default.Refresh, contentDescription = "Muat Ulang")
+                            Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.cd_reload))
                         }
                     }
                 }
 
                 if (!NativeBridge.isLoaded) {
                     Text(
-                        "Kelola file tidak tersedia di build ini.",
+                        stringResource(R.string.fm_unavailable_build),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
                 } else if (!hasReadyDrive) {
                     Text(
-                        "Hubungkan USB dan berikan izin akses.",
+                        stringResource(R.string.fm_connect_and_allow),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else if (state.partitions.isEmpty() && !state.isLoading) {
                     Text(
-                        state.error ?: "Belum ada partisi. Tekan pindai.",
+                        state.error ?: stringResource(R.string.fm_no_partitions),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (state.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -177,7 +179,7 @@ fun FileManagerTab(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Pindai Partisi USB")
+                        Text(stringResource(R.string.fm_scan_partitions))
                     }
                 } else if (state.partitions.isNotEmpty()) {
                     val sel = state.selectedPartition
@@ -186,11 +188,11 @@ fun FileManagerTab(
                         onExpandedChange = { if (!busy) partExpanded = it }
                     ) {
                         OutlinedTextField(
-                            value = sel?.let { "${it.displayTitle} · ${Formatters.formatBytes(it.sizeBytes)}" } ?: "Pilih partisi",
+                            value = sel?.let { "${it.displayTitle} · ${Formatters.formatBytes(it.sizeBytes)}" } ?: stringResource(R.string.fm_select_partition),
                             onValueChange = {},
                             readOnly = true,
                             enabled = !busy,
-                            label = { Text("Partisi Aktif") },
+                            label = { Text(stringResource(R.string.fm_active_partition)) },
                             textStyle = MaterialTheme.typography.bodyMedium,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = partExpanded) },
                             modifier = Modifier
@@ -223,9 +225,15 @@ fun FileManagerTab(
                         val frac = (used.toDouble() / state.totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PolishedProgressBar(progress = frac, height = 6.dp)
-                            val lblPart = state.volumeLabel.takeIf { it.isNotBlank() }?.let { "Label: $it · " } ?: ""
+                            val lblPart = state.volumeLabel.takeIf { it.isNotBlank() }?.let { stringResource(R.string.common_label_inline_fmt, it) + " · " } ?: ""
+                            val usageText = stringResource(
+                                R.string.fm_usage_fmt,
+                                Formatters.formatBytes(used),
+                                Formatters.formatBytes(state.totalBytes),
+                                Formatters.formatBytes(state.freeBytes)
+                            )
                             Text(
-                                "${lblPart}Terpakai ${Formatters.formatBytes(used)} / ${Formatters.formatBytes(state.totalBytes)} (Bebas ${Formatters.formatBytes(state.freeBytes)})",
+                                "$lblPart$usageText",
                                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -251,7 +259,7 @@ fun FileManagerTab(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Salin HP → USB", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            Text(stringResource(R.string.fm_import_phone_to_usb), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                         }
                         OutlinedButton(
                             onClick = {
@@ -261,7 +269,7 @@ fun FileManagerTab(
                             enabled = !busy,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
-                            Text("Folder Baru", maxLines = 1, fontSize = 13.sp)
+                            Text(stringResource(R.string.fm_new_folder), maxLines = 1, fontSize = 13.sp)
                         }
                     }
 
@@ -271,7 +279,7 @@ fun FileManagerTab(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Text("Unduh dari Internet", maxLines = 1, fontSize = 13.sp)
+                        Text(stringResource(R.string.fm_download_internet), maxLines = 1, fontSize = 13.sp)
                     }
 
                     Row(
@@ -280,7 +288,7 @@ fun FileManagerTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Mode kecepatan-tinggi (256 KB)",
+                            stringResource(R.string.fm_high_speed_mode),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -304,14 +312,14 @@ fun FileManagerTab(
                             enabled = !busy && state.currentPath != "/",
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.Home, contentDescription = "Root", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Home, contentDescription = stringResource(R.string.cd_root_folder), modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = onNavigateUp,
                             enabled = !busy && state.currentPath != "/",
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Naik", modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.cd_parent_folder), modifier = Modifier.size(20.dp))
                         }
                         Text(
                             text = state.currentPath,
@@ -331,7 +339,7 @@ fun FileManagerTab(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier.height(30.dp)
                             ) {
-                                Text("Pilih", fontSize = 12.sp)
+                                Text(stringResource(R.string.common_select), fontSize = 12.sp)
                             }
                         }
                     }
@@ -350,13 +358,13 @@ fun FileManagerTab(
                                 )
                             }
                             val blockedReason = when {
-                                !samePartition -> "Partisi berbeda"
-                                intoSelf -> "Di dalam folder sendiri"
-                                clip.mode == FsClipboardMode.MOVE && sameFolder -> "Pilih folder lain"
+                                !samePartition -> stringResource(R.string.fm_blocked_diff_part)
+                                intoSelf -> stringResource(R.string.fm_blocked_into_self)
+                                clip.mode == FsClipboardMode.MOVE && sameFolder -> stringResource(R.string.fm_blocked_same_folder)
                                 else -> null
                             }
-                            val actionWord = if (clip.mode == FsClipboardMode.MOVE) "Pindah" else "Salin"
-                            val itemDesc = if (clip.entries.size == 1) clip.entries.first().name else "${clip.entries.size} item"
+                            val actionWord = stringResource(if (clip.mode == FsClipboardMode.MOVE) R.string.common_move else R.string.common_copy)
+                            val itemDesc = if (clip.entries.size == 1) clip.entries.first().name else stringResource(R.string.fm_items_count_fmt, clip.entries.size)
                             val bannerBg = if (clip.mode == FsClipboardMode.MOVE) {
                                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
                             } else {
@@ -386,7 +394,7 @@ fun FileManagerTab(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = blockedReason ?: "Dari ${clip.srcDirPath}",
+                                                text = blockedReason ?: stringResource(R.string.fm_from_path_fmt, clip.srcDirPath),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (blockedReason != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -398,7 +406,7 @@ fun FileManagerTab(
                                             enabled = !busy,
                                             modifier = Modifier.size(28.dp)
                                         ) {
-                                            Icon(Icons.Default.Close, contentDescription = "Batal tempel", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_cancel_paste), modifier = Modifier.size(16.dp))
                                         }
                                     }
                                     Button(
@@ -407,7 +415,7 @@ fun FileManagerTab(
                                         modifier = Modifier.fillMaxWidth().height(34.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                                     ) {
-                                        Text("Tempel di sini", fontSize = 12.sp, maxLines = 1)
+                                        Text(stringResource(R.string.fm_paste_here), fontSize = 12.sp, maxLines = 1)
                                     }
                                 }
                             }
@@ -433,10 +441,10 @@ fun FileManagerTab(
                                     },
                                     modifier = Modifier.size(30.dp)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Batal pilih", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_cancel_select), modifier = Modifier.size(18.dp))
                                 }
                                 Text(
-                                    "${selectedNames.size} dipilih",
+                                    stringResource(R.string.fm_selected_count_fmt, selectedNames.size),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f)
@@ -448,7 +456,7 @@ fun FileManagerTab(
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                     modifier = Modifier.height(30.dp)
                                 ) {
-                                    Text(if (allSelected) "Batal Semua" else "Semua", fontSize = 12.sp)
+                                    Text(stringResource(if (allSelected) R.string.common_deselect_all else R.string.common_all), fontSize = 12.sp)
                                 }
                             }
                             Row(
@@ -467,7 +475,7 @@ fun FileManagerTab(
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                     modifier = Modifier.weight(1f).height(32.dp)
                                 ) {
-                                    Text("Pindah", fontSize = 12.sp, maxLines = 1)
+                                    Text(stringResource(R.string.common_move), fontSize = 12.sp, maxLines = 1)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -481,7 +489,7 @@ fun FileManagerTab(
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                     modifier = Modifier.weight(1f).height(32.dp)
                                 ) {
-                                    Text("Salin", fontSize = 12.sp, maxLines = 1)
+                                    Text(stringResource(R.string.common_copy), fontSize = 12.sp, maxLines = 1)
                                 }
                                 Button(
                                     onClick = {
@@ -492,7 +500,7 @@ fun FileManagerTab(
                                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                     modifier = Modifier.weight(1f).height(32.dp)
                                 ) {
-                                    Text("Hapus", fontSize = 12.sp, maxLines = 1)
+                                    Text(stringResource(R.string.common_delete), fontSize = 12.sp, maxLines = 1)
                                 }
                             }
                         }
@@ -519,7 +527,7 @@ fun FileManagerTab(
                         }
                     } else if (state.entries.isEmpty()) {
                         Text(
-                            "Folder ini kosong.",
+                            stringResource(R.string.fm_folder_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 12.dp)
@@ -581,12 +589,12 @@ fun FileManagerTab(
     if (showMkdirDialog) {
         AlertDialog(
             onDismissRequest = { showMkdirDialog = false },
-            title = { Text("Buat Folder Baru") },
+            title = { Text(stringResource(R.string.fm_dialog_mkdir_title)) },
             text = {
                 OutlinedTextField(
                     value = newFolderName,
                     onValueChange = { newFolderName = it.replace("/", "").replace("\\", "").take(128) },
-                    label = { Text("Nama folder") },
+                    label = { Text(stringResource(R.string.fm_dialog_mkdir_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -599,10 +607,10 @@ fun FileManagerTab(
                         showMkdirDialog = false
                     },
                     enabled = newFolderName.trim().isNotEmpty()
-                ) { Text("Buat") }
+                ) { Text(stringResource(R.string.common_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showMkdirDialog = false }) { Text("Batal") }
+                TextButton(onClick = { showMkdirDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -612,12 +620,12 @@ fun FileManagerTab(
         val canConfirm = trimmed.isNotEmpty() && trimmed != entry.name && trimmed != "." && trimmed != ".."
         AlertDialog(
             onDismissRequest = { pendingRename = null },
-            title = { Text(if (entry.isDirectory) "Ganti Nama Folder" else "Ganti Nama File") },
+            title = { Text(stringResource(if (entry.isDirectory) R.string.fm_dialog_rename_folder else R.string.fm_dialog_rename_file)) },
             text = {
                 OutlinedTextField(
                     value = renameText,
                     onValueChange = { renameText = it.replace("/", "").replace("\\", "").take(255) },
-                    label = { Text("Nama baru") },
+                    label = { Text(stringResource(R.string.fm_dialog_rename_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -629,10 +637,10 @@ fun FileManagerTab(
                         pendingRename = null
                     },
                     enabled = canConfirm
-                ) { Text("Simpan") }
+                ) { Text(stringResource(R.string.common_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRename = null }) { Text("Batal") }
+                TextButton(onClick = { pendingRename = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -645,9 +653,9 @@ fun FileManagerTab(
             title = {
                 Text(
                     when {
-                        single != null && single.isDirectory -> "Hapus Folder?"
-                        single != null -> "Hapus File?"
-                        else -> "Hapus ${list.size} Item?"
+                        single != null && single.isDirectory -> stringResource(R.string.fm_dialog_delete_folder_title)
+                        single != null -> stringResource(R.string.fm_dialog_delete_file_title)
+                        else -> stringResource(R.string.fm_dialog_delete_multi_title, list.size)
                     }
                 )
             },
@@ -655,11 +663,11 @@ fun FileManagerTab(
                 Text(
                     when {
                         single != null && single.isDirectory ->
-                            "Folder '${single.name}' beserta seluruh isinya akan dihapus permanen dari USB."
+                            stringResource(R.string.fm_dialog_delete_folder_body, single.name)
                         single != null ->
-                            "File '${single.name}' (${Formatters.formatBytes(single.sizeBytes)}) akan dihapus permanen dari USB."
+                            stringResource(R.string.fm_dialog_delete_file_body, single.name, Formatters.formatBytes(single.sizeBytes))
                         else ->
-                            "${list.size} item yang dipilih (termasuk isi folder jika ada) akan dihapus permanen dari USB."
+                            stringResource(R.string.fm_dialog_delete_multi_body, list.size)
                     }
                 )
             },
@@ -672,10 +680,10 @@ fun FileManagerTab(
                         selectedNames = emptySet()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) { Text("Hapus") }
+                ) { Text(stringResource(R.string.common_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteList = emptyList() }) { Text("Batal") }
+                TextButton(onClick = { pendingDeleteList = emptyList() }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -769,7 +777,7 @@ private fun FsEntryRow(
                     enabled = enabled,
                     modifier = Modifier.size(34.dp)
                 ) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Opsi lainnya", modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.cd_more_options), modifier = Modifier.size(19.dp))
                 }
                 DropdownMenu(
                     expanded = menuExpanded,
@@ -777,7 +785,7 @@ private fun FsEntryRow(
                 ) {
                     if (!entry.isDirectory) {
                         DropdownMenuItem(
-                            text = { Text("Buka") },
+                            text = { Text(stringResource(R.string.common_open)) },
                             onClick = {
                                 menuExpanded = false
                                 onOpen()
@@ -785,21 +793,21 @@ private fun FsEntryRow(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text("Pindah") },
+                        text = { Text(stringResource(R.string.common_move)) },
                         onClick = {
                             menuExpanded = false
                             onMove()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Salin") },
+                        text = { Text(stringResource(R.string.common_copy)) },
                         onClick = {
                             menuExpanded = false
                             onCopy()
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Ganti nama") },
+                        text = { Text(stringResource(R.string.common_rename)) },
                         onClick = {
                             menuExpanded = false
                             onRename()
@@ -807,7 +815,7 @@ private fun FsEntryRow(
                     )
                     if (!entry.isDirectory) {
                         DropdownMenuItem(
-                            text = { Text("Ekspor ke HP") },
+                            text = { Text(stringResource(R.string.fm_export_to_phone)) },
                             onClick = {
                                 menuExpanded = false
                                 onExport()
@@ -816,7 +824,7 @@ private fun FsEntryRow(
                     }
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("Hapus", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) },
                         onClick = {
                             menuExpanded = false
                             onDelete()

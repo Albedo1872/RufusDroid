@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.ViewGroup
@@ -121,7 +123,7 @@ fun DownloadToUsbDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Unduh ISO",
+                            text = stringResource(R.string.dl_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -130,7 +132,7 @@ fun DownloadToUsbDialog(
                         Text(
                             text = buildString {
                                 append("${partition.displayTitle} · $destDirPath")
-                                if (freeBytes != null) append(" · Bebas ${Formatters.formatBytes(freeBytes)}")
+                                if (freeBytes != null) append(" · " + stringResource(R.string.dl_free_fmt, Formatters.formatBytes(freeBytes)))
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -140,13 +142,13 @@ fun DownloadToUsbDialog(
                         )
                     }
                     IconButton(onClick = dismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Tutup")
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close))
                     }
                 }
 
                 // Mode Switcher
                 GlassSegmentedTabs(
-                    titles = listOf("URL & Daftar", "Browser"),
+                    titles = listOf(stringResource(R.string.dl_tab_url_list), stringResource(R.string.dl_tab_browser)),
                     selectedIndex = modeTab,
                     enabled = true,
                     onSelect = { modeTab = it }
@@ -173,13 +175,13 @@ fun DownloadToUsbDialog(
                             ) {
                                 if (isFat32) {
                                     Text(
-                                        text = "FAT32: maks. 4 GB per file.",
+                                        text = stringResource(R.string.dl_fat32_limit_warn),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = glass.statusWarning
                                     )
                                 }
                                 Text(
-                                    text = "Tautan Langsung",
+                                    text = stringResource(R.string.dl_direct_link),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -190,7 +192,7 @@ fun DownloadToUsbDialog(
                                 OutlinedTextField(
                                     value = directUrl,
                                     onValueChange = { directUrl = it },
-                                    label = { Text("URL file (http / https)") },
+                                    label = { Text(stringResource(R.string.dl_url_label)) },
                                     placeholder = { Text("https://example.com/distro.iso") },
                                     singleLine = true,
                                     isError = trimmedUrl.isNotEmpty() && !urlValid,
@@ -206,8 +208,8 @@ fun DownloadToUsbDialog(
                                     onValueChange = {
                                         customFileName = it.replace("/", "").replace("\\", "").take(200)
                                     },
-                                    label = { Text("Nama file (opsional)") },
-                                    placeholder = { Text("Otomatis") },
+                                    label = { Text(stringResource(R.string.dl_filename_optional)) },
+                                    placeholder = { Text(stringResource(R.string.common_auto)) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
@@ -226,7 +228,7 @@ fun DownloadToUsbDialog(
                                         },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
-                                        Text("Tempel", fontSize = 13.sp)
+                                        Text(stringResource(R.string.common_paste), fontSize = 13.sp)
                                     }
                                     Button(
                                         onClick = {
@@ -242,7 +244,7 @@ fun DownloadToUsbDialog(
                                         modifier = Modifier.weight(1f),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
-                                        Text("Unduh ke USB", maxLines = 1, fontSize = 13.sp)
+                                        Text(stringResource(R.string.dl_btn_download_usb), maxLines = 1, fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -255,12 +257,12 @@ fun DownloadToUsbDialog(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Situs ISO Resmi",
+                                    text = stringResource(R.string.dl_official_sites),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Ketuk situs di bawah untuk membuka halaman unduhan resmi di Browser mini. Klik tautan ISO akan otomatis diarahkan ke USB.",
+                                    text = stringResource(R.string.dl_official_sites_hint),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -307,7 +309,7 @@ fun DownloadToUsbDialog(
                                         }
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = "Buka",
+                                            contentDescription = stringResource(R.string.common_open),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -337,11 +339,11 @@ fun DownloadToUsbDialog(
     intercepted?.let { dl ->
         AlertDialog(
             onDismissRequest = { intercepted = null },
-            title = { Text("Unduh File ke USB?") },
+            title = { Text(stringResource(R.string.dl_confirm_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Tujuan: ${partition.displayTitle} · $destDirPath",
+                        text = stringResource(R.string.dl_confirm_dest_fmt, partition.displayTitle, destDirPath),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -349,20 +351,20 @@ fun DownloadToUsbDialog(
                     val exceedsFree = freeBytes != null && dl.contentLength > freeBytes
                     if (dl.contentLength > 0L) {
                         Text(
-                            text = "Ukuran: ${Formatters.formatBytes(dl.contentLength)}",
+                            text = stringResource(R.string.common_size_fmt, Formatters.formatBytes(dl.contentLength)),
                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Medium
                         )
                     }
                     if (exceedsFat32) {
                         Text(
-                            text = "File melebihi batas FAT32 (4 GB).",
+                            text = stringResource(R.string.dl_exceeds_fat32),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
                     } else if (exceedsFree) {
                         Text(
-                            text = "Sisa ruang USB tidak cukup.",
+                            text = stringResource(R.string.dl_exceeds_free),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -372,7 +374,7 @@ fun DownloadToUsbDialog(
                         onValueChange = {
                             interceptedName = it.replace("/", "").replace("\\", "").take(200)
                         },
-                        label = { Text("Nama file") },
+                        label = { Text(stringResource(R.string.dl_filename_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -406,10 +408,10 @@ fun DownloadToUsbDialog(
                             )
                         )
                     }
-                ) { Text("Unduh ke USB") }
+                ) { Text(stringResource(R.string.dl_btn_download_usb)) }
             },
             dismissButton = {
-                TextButton(onClick = { intercepted = null }) { Text("Batal") }
+                TextButton(onClick = { intercepted = null }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -478,14 +480,14 @@ private fun MiniDownloadBrowser(
                     enabled = canGoBack,
                     modifier = Modifier.size(34.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Mundur")
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.cd_browser_back))
                 }
                 IconButton(
                     onClick = { webViewRef?.goForward() },
                     enabled = canGoForward,
                     modifier = Modifier.size(34.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Maju")
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.cd_browser_forward))
                 }
                 OutlinedTextField(
                     value = addressText,
@@ -507,7 +509,7 @@ private fun MiniDownloadBrowser(
                 ) {
                     Icon(
                         if (isLoading) Icons.Default.Close else Icons.Default.Refresh,
-                        contentDescription = if (isLoading) "Hentikan" else "Muat ulang",
+                        contentDescription = stringResource(if (isLoading) R.string.cd_browser_stop else R.string.cd_reload),
                         modifier = Modifier.size(18.dp)
                     )
                 }

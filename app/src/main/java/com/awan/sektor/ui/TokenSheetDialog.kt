@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -196,7 +198,7 @@ fun TokenBalanceChip(
                 )
                 Icon(
                     imageVector = Icons.Default.Add,
-                    contentDescription = "Tambah token",
+                    contentDescription = stringResource(R.string.cd_add_token),
                     tint = fgColor.copy(alpha = 0.85f),
                     modifier = Modifier.size(13.dp)
                 )
@@ -254,7 +256,7 @@ fun SektorAdBannerSlot(
                         contentAlignment = Alignment.Center
                     ) {
                         StatusPill(
-                            text = "IKLAN",
+                            text = stringResource(R.string.ad_badge_large),
                             textColor = colors.onSurfaceVariant,
                             containerColor = colors.surfaceVariant.copy(alpha = 0.85f),
                             modifier = Modifier.align(Alignment.TopEnd)
@@ -264,13 +266,13 @@ fun SektorAdBannerSlot(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "Banner Besar (300×250)",
+                                text = stringResource(R.string.ad_preview_large_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.onSurfaceVariant
                             )
                             Text(
-                                text = "Pratinjau ruang iklan",
+                                text = stringResource(R.string.ad_preview_large_sub),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant.copy(alpha = 0.8f),
                                 textAlign = TextAlign.Center
@@ -316,7 +318,7 @@ fun SektorAdBannerSlot(
                             containerColor = colors.surfaceVariant.copy(alpha = 0.9f)
                         )
                         Text(
-                            text = "Banner Melayang (320×50) · Pratinjau",
+                            text = stringResource(R.string.ad_preview_bottom),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -393,7 +395,7 @@ fun TokenSheetDialog(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "Saldo Token",
+                            text = stringResource(R.string.token_sheet_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
@@ -417,7 +419,7 @@ fun TokenSheetDialog(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Sektor Pro aktif · Tanpa batas",
+                                    text = stringResource(R.string.token_pro_active_badge),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = glass.statusSuccess
@@ -428,7 +430,7 @@ fun TokenSheetDialog(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Tersedia: ${tokenState.balance} token",
+                                    text = stringResource(R.string.token_available_fmt, tokenState.balance),
                                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.onPrimaryContainer
@@ -437,7 +439,7 @@ fun TokenSheetDialog(
                         }
                         if (!tokenState.isPro) {
                             Text(
-                                text = "Aksi kritis 2 token · Aksi biasa 1 token",
+                                text = stringResource(R.string.token_rate_hint),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -453,7 +455,7 @@ fun TokenSheetDialog(
                     ) {
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = "Tutup",
+                            contentDescription = stringResource(R.string.common_close),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -511,12 +513,12 @@ fun TokenSheetDialog(
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Tambah 1 Token Gratis",
+                                        text = stringResource(R.string.token_free_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Video singkat, maks. 60 detik",
+                                        text = stringResource(R.string.token_free_subtitle),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.onSurfaceVariant
                                     )
@@ -537,7 +539,7 @@ fun TokenSheetDialog(
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = "Memuat video...",
+                                        text = stringResource(R.string.token_loading_video),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = colors.onSurfaceVariant
                                     )
@@ -551,11 +553,11 @@ fun TokenSheetDialog(
                                             when (val res = MonetizationManager.watchRewardedForToken(context, context.findActivity())) {
                                                 is RewardResult.Earned -> {
                                                     feedbackIsPositive = true
-                                                    feedbackText = "+${res.amount} token berhasil ditambahkan."
+                                                    feedbackText = context.getString(R.string.token_earned_fmt, res.amount)
                                                 }
                                                 RewardResult.Dismissed -> {
                                                     feedbackIsPositive = false
-                                                    feedbackText = "Video ditutup sebelum selesai."
+                                                    feedbackText = context.getString(R.string.token_video_dismissed)
                                                 }
                                                 RewardResult.Offline, RewardResult.AdBlocked -> {
                                                     // Status merah ditampilkan langsung di bawah kartu video
@@ -585,7 +587,7 @@ fun TokenSheetDialog(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isBlockedOrOffline) "Coba Lagi" else "Putar Video",
+                                        text = stringResource(if (isBlockedOrOffline) R.string.common_retry else R.string.token_play_video),
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -604,7 +606,7 @@ fun TokenSheetDialog(
                                         .size(14.dp)
                                 )
                                 Text(
-                                    text = "Satu jeda iklan berisi 1–3 klip pendek dengan total durasi maksimal 1 menit dan langsung menambah 1 token setelah selesai.",
+                                    text = stringResource(R.string.token_ad_break_info),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant,
                                     lineHeight = 14.sp
@@ -622,14 +624,14 @@ fun TokenSheetDialog(
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
-                                            text = "Pemblokir iklan atau DNS pribadi aktif!",
+                                            text = stringResource(R.string.token_adblock_title),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = colors.error,
                                             textAlign = TextAlign.Center
                                         )
                                         Text(
-                                            text = "Matikan sementara agar video hadiah dapat dimuat.",
+                                            text = stringResource(R.string.token_adblock_hint),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.onSurfaceVariant,
                                             textAlign = TextAlign.Center
@@ -645,14 +647,14 @@ fun TokenSheetDialog(
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
-                                            text = "Tidak ada koneksi internet.",
+                                            text = stringResource(R.string.token_offline_title),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = colors.error,
                                             textAlign = TextAlign.Center
                                         )
                                         Text(
-                                            text = "Hubungkan Wi-Fi atau data seluler lalu coba lagi.",
+                                            text = stringResource(R.string.token_offline_hint),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = colors.onSurfaceVariant,
                                             textAlign = TextAlign.Center
@@ -696,7 +698,7 @@ fun TokenSheetDialog(
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Paket 5 Token",
+                                    text = stringResource(R.string.token_pack5_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -711,13 +713,13 @@ fun TokenSheetDialog(
                                         color = colors.primary
                                     )
                                     StatusPill(
-                                        text = "Hemat 30%",
+                                        text = stringResource(R.string.token_save_30),
                                         textColor = glass.statusSuccess,
                                         containerColor = glass.statusSuccessBg
                                     )
                                 }
                                 Text(
-                                    text = "Sekali beli · tidak kedaluwarsa",
+                                    text = stringResource(R.string.token_pack5_subtitle),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.onSurfaceVariant
                                 )
@@ -730,11 +732,11 @@ fun TokenSheetDialog(
                                         when (val res = MonetizationManager.buyProduct(context, context.findActivity(), StoreProduct.TOKEN_PACK_5)) {
                                             is PurchaseResult.Success -> {
                                                 feedbackIsPositive = true
-                                                feedbackText = "5 token berhasil ditambahkan."
+                                                feedbackText = context.getString(R.string.token_pack5_added)
                                             }
                                             PurchaseResult.Pending -> {
                                                 feedbackIsPositive = false
-                                                feedbackText = "Pembayaran sedang diproses Google Play."
+                                                feedbackText = context.getString(R.string.token_purchase_pending)
                                             }
                                             PurchaseResult.Cancelled -> Unit
                                             is PurchaseResult.Unavailable -> {
@@ -753,7 +755,7 @@ fun TokenSheetDialog(
                                 if (busy == TokenActionBusy.PACK5) {
                                     CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Text("Beli", fontWeight = FontWeight.SemiBold)
+                                    Text(stringResource(R.string.common_buy), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -805,7 +807,7 @@ fun TokenSheetDialog(
                                         fontWeight = FontWeight.Bold
                                     )
                                     StatusPill(
-                                        text = if (tokenState.isPro) "Aktif" else "Terbaik",
+                                        text = stringResource(if (tokenState.isPro) R.string.common_active else R.string.token_pro_best),
                                         textColor = if (tokenState.isPro) glass.statusSuccess else colors.onPrimary,
                                         containerColor = if (tokenState.isPro) glass.statusSuccessBg else colors.secondary
                                     )
@@ -821,7 +823,7 @@ fun TokenSheetDialog(
                                         color = colors.primary
                                     )
                                     Text(
-                                        text = "· sekali bayar",
+                                        text = stringResource(R.string.token_pro_one_time),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.onSurfaceVariant
                                     )
@@ -831,9 +833,9 @@ fun TokenSheetDialog(
 
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             listOf(
-                                "Bebas batas token",
-                                "Bebas iklan selamanya",
-                                "Terikat akun Google Play"
+                                stringResource(R.string.token_pro_perk_tokens),
+                                stringResource(R.string.token_pro_perk_ads),
+                                stringResource(R.string.token_pro_perk_account)
                             ).forEach { perk ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -862,11 +864,11 @@ fun TokenSheetDialog(
                                     when (val res = MonetizationManager.buyProduct(context, context.findActivity(), StoreProduct.PRO_LIFETIME)) {
                                         is PurchaseResult.Success -> {
                                             feedbackIsPositive = true
-                                            feedbackText = "Terima kasih! Sektor Pro sudah aktif."
+                                            feedbackText = context.getString(R.string.token_pro_thanks)
                                         }
                                         PurchaseResult.Pending -> {
                                             feedbackIsPositive = false
-                                            feedbackText = "Pembayaran sedang diproses Google Play."
+                                            feedbackText = context.getString(R.string.token_purchase_pending)
                                         }
                                         PurchaseResult.Cancelled -> Unit
                                         is PurchaseResult.Unavailable -> {
@@ -891,7 +893,7 @@ fun TokenSheetDialog(
                                 )
                             } else {
                                 Text(
-                                    text = if (tokenState.isPro) "Sudah Aktif" else "Buka Sektor Pro",
+                                    text = stringResource(if (tokenState.isPro) R.string.token_pro_already_active else R.string.token_pro_unlock_btn),
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -920,7 +922,7 @@ fun TokenSheetDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!tokenState.isEnforced) {
                         Text(
-                            text = "Mode pratinjau: pemotongan token belum aktif sebelum rilis Google Play.",
+                            text = stringResource(R.string.token_preview_notice),
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.primary,
                             textAlign = TextAlign.Center,
@@ -928,7 +930,7 @@ fun TokenSheetDialog(
                         )
                     }
                     Text(
-                        text = "Token disimpan lokal di perangkat ini dan akan hilang jika aplikasi dihapus atau datanya dibersihkan. Akses Sektor Pro terikat ke akun Google Play dan dapat dipulihkan kapan saja.",
+                        text = stringResource(R.string.token_storage_disclaimer),
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                         lineHeight = 14.sp
@@ -949,11 +951,11 @@ fun TokenSheetDialog(
                                 when (val res = MonetizationManager.restorePro(context)) {
                                     RestoreResult.RestoredPro -> {
                                         feedbackIsPositive = true
-                                        feedbackText = "Sektor Pro berhasil dipulihkan."
+                                        feedbackText = context.getString(R.string.token_restore_success)
                                     }
                                     RestoreResult.NothingToRestore -> {
                                         feedbackIsPositive = false
-                                        feedbackText = "Tidak ada pembelian Pro pada akun ini."
+                                        feedbackText = context.getString(R.string.token_restore_none)
                                     }
                                     is RestoreResult.Unavailable -> {
                                         feedbackIsPositive = false
@@ -964,19 +966,29 @@ fun TokenSheetDialog(
                             }
                         },
                         enabled = busy == TokenActionBusy.NONE,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp)
                     ) {
-                        Text("Pulihkan Pro", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = stringResource(R.string.token_restore_pro),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Text("·", color = colors.onSurfaceVariant)
                     TextButton(
                         onClick = onContactSupport,
                         enabled = busy == TokenActionBusy.NONE,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         modifier = Modifier.height(32.dp)
                     ) {
-                        Text("Butuh bantuan?", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = stringResource(R.string.support_and_feedback),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

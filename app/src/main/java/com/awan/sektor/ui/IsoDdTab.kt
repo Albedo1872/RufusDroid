@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,19 +102,19 @@ fun IsoDdTab(
         // Boot Selection & ISO Picker
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Pasang ISO", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.iso_card_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
                 ExposedDropdownMenuBox(
                     expanded = bootExpanded,
                     onExpandedChange = { if (!isBusy) bootExpanded = it }
                 ) {
                     OutlinedTextField(
-                        value = bootSelection?.label ?: "",
+                        value = bootSelection?.localizedLabel() ?: "",
                         onValueChange = {},
                         readOnly = true,
                         enabled = !isBusy,
-                        label = { Text("Pilihan Boot") },
-                        placeholder = { Text("Pilih mode boot...") },
+                        label = { Text(stringResource(R.string.iso_boot_selection)) },
+                        placeholder = { Text(stringResource(R.string.iso_boot_placeholder)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = bootExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -124,14 +126,14 @@ fun IsoDdTab(
                         onDismissRequest = { bootExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text(BootSelection.DISK_OR_ISO.label) },
+                            text = { Text(BootSelection.DISK_OR_ISO.localizedLabel()) },
                             onClick = {
                                 onBootSelectionChange(BootSelection.DISK_OR_ISO)
                                 bootExpanded = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(BootSelection.WINDOWS_ISO.label) },
+                            text = { Text(BootSelection.WINDOWS_ISO.localizedLabel()) },
                             onClick = {
                                 onBootSelectionChange(BootSelection.WINDOWS_ISO)
                                 bootExpanded = false
@@ -144,8 +146,8 @@ fun IsoDdTab(
                     Text(selectedIso.displayName, fontWeight = FontWeight.Medium)
                     val meta = selectedIso.metadata
                     val labelLine = buildString {
-                        append("Ukuran: ${Formatters.formatBytes(selectedIso.sizeBytes)}")
-                        meta.volumeLabel?.let { append("  ·  Label: $it") }
+                        append(stringResource(R.string.common_size_fmt, Formatters.formatBytes(selectedIso.sizeBytes)))
+                        meta.volumeLabel?.let { append("  ·  " + stringResource(R.string.common_label_inline_fmt, it)) }
                     }
                     Text(
                         labelLine,
@@ -160,7 +162,7 @@ fun IsoDdTab(
                     }
                     if (tags.isNotEmpty()) {
                         Text(
-                            "Format terdeteksi: ${tags.joinToString(" · ")}",
+                            stringResource(R.string.iso_detected_format_fmt, tags.joinToString(" · ")),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -176,7 +178,7 @@ fun IsoDdTab(
                                 tint = MaterialTheme.colorScheme.error
                             )
                             Text(
-                                "Terdeteksi ISO Windows. Gunakan mode Windows agar bisa boot.",
+                                stringResource(R.string.iso_windows_detected_warn),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f)
@@ -187,12 +189,12 @@ fun IsoDdTab(
                             enabled = !isBusy,
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                         ) {
-                            Text("Pindah ke Mode ISO Windows")
+                            Text(stringResource(R.string.iso_switch_to_windows))
                         }
                     }
                 } else {
                     Text(
-                        "Belum ada file dipilih.",
+                        stringResource(R.string.iso_no_file_selected),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -200,7 +202,7 @@ fun IsoDdTab(
 
                 if (selectedIso != null && bootSelection == null && !isBusy) {
                     Text(
-                        "Pilih mode boot di atas untuk melanjutkan.",
+                        stringResource(R.string.iso_choose_boot_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -208,7 +210,7 @@ fun IsoDdTab(
 
                 if (isoTooLarge && selectedProbe is UsbProbeState.Ready) {
                     Text(
-                        "Ukuran ISO melebihi kapasitas drive (${Formatters.formatDriveCapacity(selectedProbe.capacityBytes)}).",
+                        stringResource(R.string.iso_too_large_fmt, Formatters.formatDriveCapacity(selectedProbe.capacityBytes)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -216,16 +218,16 @@ fun IsoDdTab(
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onPickIso, enabled = !isBusy) {
-                        Text(if (selectedIso == null) "Pilih File ISO / IMG" else "Ganti File")
+                        Text(stringResource(if (selectedIso == null) R.string.iso_pick_file else R.string.iso_change_file))
                     }
                     if (selectedIso != null) {
                         if (checksumProgress != null) {
                             TextButton(onClick = onCancelChecksum) {
-                                Text("Batal Hash")
+                                Text(stringResource(R.string.iso_cancel_hash))
                             }
                         } else {
                             TextButton(onClick = onComputeChecksum, enabled = !isBusy) {
-                                Text(if (checksumResult == null) "Cek Checksum" else "Hitung Ulang")
+                                Text(stringResource(if (checksumResult == null) R.string.iso_check_checksum else R.string.iso_recompute_checksum))
                             }
                         }
                     }
@@ -235,7 +237,7 @@ fun IsoDdTab(
                     val pct = (checksumProgress * 100f).toInt()
                     PolishedProgressBar(progress = checksumProgress, height = 6.dp)
                     Text(
-                        "Menghitung MD5 & SHA-256... $pct%",
+                        stringResource(R.string.iso_computing_hash_fmt, pct),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -272,16 +274,16 @@ fun IsoDdTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Partisi Persisten (ext4)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.iso_persist_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
                                 if (!NativeBridge.isLoaded) {
-                                    "Engine ext4 native tidak tersedia."
+                                    stringResource(R.string.iso_persist_no_ext4)
                                 } else if (selectedProbe !is UsbProbeState.Ready) {
-                                    "Hubungkan USB untuk cek sisa ruang."
+                                    stringResource(R.string.iso_persist_connect_usb)
                                 } else if (maxPersistBytes < minPersistBytes) {
-                                    "Sisa ruang di drive tidak cukup untuk partisi persisten."
+                                    stringResource(R.string.iso_persist_not_enough_space)
                                 } else {
-                                    "Tersedia ${Formatters.formatBytes(maxPersistBytes)}"
+                                    stringResource(R.string.iso_persist_available_fmt, Formatters.formatBytes(maxPersistBytes))
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -320,7 +322,7 @@ fun IsoDdTab(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Ukuran Partisi", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.iso_persist_size), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                             Text(
                                 Formatters.formatBytes(effectiveBytes),
                                 style = MaterialTheme.typography.bodySmall,
@@ -350,11 +352,11 @@ fun IsoDdTab(
                             onExpandedChange = { if (!isBusy) presetExpanded = it }
                         ) {
                             OutlinedTextField(
-                                value = persistence.preset.displayName,
+                                value = persistence.preset.localizedDisplayName(),
                                 onValueChange = {},
                                 readOnly = true,
                                 enabled = !isBusy,
-                                label = { Text("Preset Distro") },
+                                label = { Text(stringResource(R.string.iso_persist_distro_preset)) },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = presetExpanded) },
                                 modifier = Modifier
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -369,9 +371,9 @@ fun IsoDdTab(
                                     DropdownMenuItem(
                                         text = {
                                             Column {
-                                                Text(preset.displayName, style = MaterialTheme.typography.bodyMedium)
+                                                Text(preset.localizedDisplayName(), style = MaterialTheme.typography.bodyMedium)
                                                 Text(
-                                                    preset.description,
+                                                    preset.localizedDescription(),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -391,7 +393,7 @@ fun IsoDdTab(
                                 value = persistence.customLabel,
                                 onValueChange = { onPersistenceChange(persistence.copy(customLabel = it.take(16))) },
                                 enabled = !isBusy,
-                                label = { Text("Label volume") },
+                                label = { Text(stringResource(R.string.common_volume_label)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -399,7 +401,7 @@ fun IsoDdTab(
 
                         if (!selectedIso.metadata.isHybridMbr) {
                             Text(
-                                "Peringatan: ISO ini belum terdeteksi sebagai Hybrid MBR. Jika tidak memiliki tabel partisi GPT, penambahan partisi persisten akan gagal.",
+                                stringResource(R.string.iso_persist_non_hybrid_warn),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -414,13 +416,13 @@ fun IsoDdTab(
         if (bootSelection == BootSelection.WINDOWS_ISO) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Opsi Instalasi Windows", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.iso_win_options_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
 
                     OutlinedTextField(
                         value = windowsRequest.volumeLabel,
                         onValueChange = { onWindowsRequestChange(windowsRequest.copy(volumeLabel = it.take(32))) },
                         enabled = !isBusy,
-                        label = { Text("Label volume") },
+                        label = { Text(stringResource(R.string.common_volume_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -430,11 +432,11 @@ fun IsoDdTab(
                         onExpandedChange = { if (!isBusy) winSchemeExpanded = it }
                     ) {
                         OutlinedTextField(
-                            value = windowsRequest.scheme.label,
+                            value = windowsRequest.scheme.localizedLabel(),
                             onValueChange = {},
                             readOnly = true,
                             enabled = !isBusy,
-                            label = { Text("Tabel Partisi") },
+                            label = { Text(stringResource(R.string.common_partition_scheme)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = winSchemeExpanded) },
                             modifier = Modifier
                                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -447,7 +449,7 @@ fun IsoDdTab(
                         ) {
                             PartitionScheme.entries.forEach { scheme ->
                                 DropdownMenuItem(
-                                    text = { Text(scheme.label) },
+                                    text = { Text(scheme.localizedLabel()) },
                                     onClick = {
                                         onWindowsRequestChange(windowsRequest.copy(scheme = scheme))
                                         winSchemeExpanded = false
@@ -458,7 +460,7 @@ fun IsoDdTab(
                     }
 
                     Text(
-                        "Kustomisasi Windows (autounattend.xml)",
+                        stringResource(R.string.iso_win_customize_title),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -466,25 +468,25 @@ fun IsoDdTab(
                     WinOptionCheckbox(
                         checked = windowsRequest.bypassTpmRamSecureBoot,
                         enabled = !isBusy,
-                        label = "Lewati syarat RAM, TPM & Secure Boot",
+                        label = stringResource(R.string.iso_win_bypass_tpm),
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(bypassTpmRamSecureBoot = it)) }
                     )
                     WinOptionCheckbox(
                         checked = windowsRequest.bypassOnlineAccount,
                         enabled = !isBusy,
-                        label = "Lewati akun Microsoft",
+                        label = stringResource(R.string.iso_win_bypass_nro),
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(bypassOnlineAccount = it)) }
                     )
                     WinOptionCheckbox(
                         checked = windowsRequest.disableBitLocker,
                         enabled = !isBusy,
-                        label = "Matikan enkripsi BitLocker",
+                        label = stringResource(R.string.iso_win_disable_bitlocker),
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(disableBitLocker = it)) }
                     )
                     WinOptionCheckbox(
                         checked = windowsRequest.disableDataCollection,
                         enabled = !isBusy,
-                        label = "Matikan telemetri",
+                        label = stringResource(R.string.iso_win_disable_telemetry),
                         onCheckedChange = { onWindowsRequestChange(windowsRequest.copy(disableDataCollection = it)) }
                     )
 
@@ -492,20 +494,20 @@ fun IsoDdTab(
                         value = windowsRequest.localUsername,
                         onValueChange = { onWindowsRequestChange(windowsRequest.copy(localUsername = it.take(20))) },
                         enabled = !isBusy,
-                        label = { Text("Nama akun lokal (opsional)") },
+                        label = { Text(stringResource(R.string.iso_win_local_user)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     if (!NativeBridge.isLoaded) {
                         Text(
-                            "Mode Windows tidak tersedia di build ini.",
+                            stringResource(R.string.iso_win_unavailable_build),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
                     } else if (!uefiNtfsAvailable) {
                         Text(
-                            "Aset bootloader UEFI:NTFS tidak ditemukan di dalam APK.",
+                            stringResource(R.string.iso_win_uefi_missing),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -519,7 +521,7 @@ fun IsoDdTab(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (bootSelection == BootSelection.DISK_OR_ISO) {
-                    Text("Verifikasi", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.iso_verify_label), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                         VerifyMode.entries.forEachIndexed { index, mode ->
                             SegmentedButton(
@@ -528,7 +530,7 @@ fun IsoDdTab(
                                 enabled = !isBusy,
                                 shape = SegmentedButtonDefaults.itemShape(index, VerifyMode.entries.size)
                             ) {
-                                Text(mode.label)
+                                Text(mode.localizedLabel())
                             }
                         }
                     }
@@ -540,7 +542,7 @@ fun IsoDdTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Mode cepat",
+                        stringResource(R.string.iso_fast_mode),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f)
@@ -561,7 +563,7 @@ fun IsoDdTab(
                     ) {
                         Icon(Icons.Default.Close, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Batalkan")
+                        Text(stringResource(R.string.common_cancel_action))
                     }
                 } else {
                     when (bootSelection) {
@@ -573,7 +575,7 @@ fun IsoDdTab(
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Buat USB Windows")
+                                Text(stringResource(R.string.iso_btn_create_windows))
                             }
                         }
                         BootSelection.DISK_OR_ISO -> {
@@ -584,7 +586,7 @@ fun IsoDdTab(
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Mulai Pasang")
+                                Text(stringResource(R.string.iso_btn_start_flash))
                             }
                         }
                         null -> Unit
@@ -610,7 +612,7 @@ private fun ChecksumRow(label: String, value: String, onCopy: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 modifier = Modifier.height(28.dp)
             ) {
-                Text("Copy", fontSize = 11.sp)
+                Text(stringResource(R.string.common_copy), fontSize = 11.sp)
             }
         }
         Text(
