@@ -266,7 +266,7 @@
     <string name="token_offline_title">No internet connection.</string>
     <string name="token_offline_hint">Connect to Wi-Fi or mobile data and try again.</string>
     <string name="token_pack5_title">5 Token Pack</string>
-    <string name="token_save_30">Save 30%</string>
+    <string name="token_save_30" formatted="false">Save 30%</string>
     <string name="token_pack5_subtitle">One-time purchase · never expires</string>
     <string name="token_pack5_added">5 tokens added.</string>
     <string name="token_purchase_pending">Payment is being processed by Google Play.</string>
@@ -314,4 +314,7 @@
     <string name="confirm_ventoy_clean_title">Clean Ventoy?</string>
     <string name="confirm_ventoy_clean_body">The Ventoy bootloader, VTOYEFI header, and entire partition table will be erased (ALL DATA lost).\n\nTarget: %1$s (%2$s)\nCapacity: %3$s\n\nAfter cleaning, format the drive in the Format tab so it can be read again by your OS.</string>
     <string name="confirm_ventoy_clean_btn">Yes, Clean</string>
+    <string name="menu_language">Language</string>
+    <string name="language_dialog_title">Language</string>
+    <string name="language_follow_system">Follow device</string>
 </resources>

@@ -17,11 +17,11 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.9.18-release"
+        versionCode = 29
+        versionName = "0.9.19-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        resourceConfigurations += listOf("en", "in", "id")
+        resourceConfigurations += listOf("en", "in", "id", "ms", "es", "pt-rBR", "ru", "zh-rCN", "hi", "vi", "tr")
         buildConfigField("boolean", "MONETIZATION_ENABLED", "false")
         buildConfigField("boolean", "AD_PREVIEW_PLACEHOLDERS", "true")
 

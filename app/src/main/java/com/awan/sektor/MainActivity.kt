@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private var ventoyConfigHubState by mutableStateOf(VentoyConfigHubUiState())
     private var themeModeState by mutableStateOf(ThemeMode.SYSTEM)
     private var uiLayoutModeState by mutableStateOf(UiLayoutMode.STUDIO)
+    private var appLanguageState by mutableStateOf(AppLanguage.SYSTEM)
 
     private val probeMutex = Mutex()
     private val activeProbeJobs = mutableMapOf<Int, Job>()
@@ -133,6 +134,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -142,6 +147,7 @@ class MainActivity : ComponentActivity() {
         themeModeState = runCatching { ThemeMode.valueOf(savedTheme ?: "") }.getOrDefault(ThemeMode.SYSTEM)
         val savedLayout = prefs.getString("ui_layout_mode", UiLayoutMode.STUDIO.name)
         uiLayoutModeState = runCatching { UiLayoutMode.valueOf(savedLayout ?: "") }.getOrDefault(UiLayoutMode.STUDIO)
+        appLanguageState = LocaleHelper.getSavedLanguage(this)
         driveManager = UsbDriveManager(this)
         ventoyMetaState = AndroidVentoyAssetProvider(assets).loadMeta()
         registerUsbReceivers()
@@ -187,6 +193,15 @@ class MainActivity : ComponentActivity() {
                             .edit()
                             .putString("ui_layout_mode", next.name)
                             .commit()
+                    },
+                    appLanguage = appLanguageState,
+                    onAppLanguageChange = { next ->
+                        if (next != appLanguageState) {
+                            appLanguageState = next
+                            if (LocaleHelper.setLanguage(this@MainActivity, next)) {
+                                recreate()
+                            }
+                        }
                     },
                     drives = drivesState,
                     selectedDeviceId = selectedDeviceIdState,
@@ -402,6 +417,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        appLanguageState = LocaleHelper.getSavedLanguage(this)
         lifecycleScope.launch {
             MonetizationManager.refreshNetworkStatusIfNeeded(applicationContext)
         }

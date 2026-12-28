@@ -1,5 +1,6 @@
 package com.awan.sektor.ui
 
+import androidx.compose.material3.HorizontalDivider
 import com.awan.sektor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
@@ -371,19 +372,20 @@ fun TokenSheetDialog(
     ) { dismiss ->
         GlassCard(
             modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
                 .widthIn(max = 380.dp)
                 .fillMaxWidth()
-                .heightIn(max = 660.dp),
+                .heightIn(max = 680.dp),
             elevated = true,
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Header
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -937,12 +939,16 @@ fun TokenSheetDialog(
                     )
                 }
 
-                // Baris bawah: Pulihkan Pro & Bantuan
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+            }
+            HorizontalDivider(color = glass.divider)
+            // Baris bawah: Pulihkan Pro & Bantuan (pinned di luar scroll)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                     TextButton(
                         onClick = {
                             feedbackText = null
@@ -990,7 +996,6 @@ fun TokenSheetDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
             }
         }
     }

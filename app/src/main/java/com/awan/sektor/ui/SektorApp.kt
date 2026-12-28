@@ -1,5 +1,7 @@
 package com.awan.sektor.ui
 
+import com.awan.sektor.AppLanguage
+import androidx.compose.foundation.layout.heightIn
 import com.awan.sektor.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.OutlinedButton
@@ -172,6 +174,8 @@ fun SektorScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     uiLayoutMode: UiLayoutMode = UiLayoutMode.STUDIO,
     onUiLayoutModeChange: (UiLayoutMode) -> Unit = {},
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onAppLanguageChange: (AppLanguage) -> Unit = {},
     drives: List<UsbDriveInfo>,
     selectedDeviceId: Int?,
     ventoyPackageMeta: VentoyAssetMeta?,
@@ -228,6 +232,7 @@ fun SektorScreen(
     val fsRefreshVersion by FlashStateHolder.fsRefreshVersion.collectAsStateWithLifecycle()
     var pendingExportEntry by remember { mutableStateOf<UsbFsEntry?>(null) }
     var showThemeMenu by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showTokenSheet by remember { mutableStateOf(false) }
     var tokenSheetPrompt by remember { mutableStateOf<String?>(null) }
@@ -418,6 +423,7 @@ fun SektorScreen(
             showExitDialog -> showExitDialog = false
             showTokenSheet -> showTokenSheet = false
             showThemeMenu -> showThemeMenu = false
+            showLanguageDialog -> showLanguageDialog = false
             activeHelpTopic != null -> activeHelpTopic = null
             showAboutDialog -> showAboutDialog = false
             downloadTarget != null -> downloadTarget = null
@@ -592,7 +598,7 @@ fun SektorScreen(
                         DropdownMenu(
                             expanded = showThemeMenu,
                             onDismissRequest = { showThemeMenu = false },
-                            modifier = Modifier.width(142.dp),
+                            modifier = Modifier.widthIn(min = 152.dp, max = 196.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             ThemeMode.entries.forEach { mode ->
@@ -620,7 +626,8 @@ fun SektorScreen(
                                         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (selected) {
                                         Icon(
@@ -654,7 +661,8 @@ fun SektorScreen(
                                         fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.weight(1f),
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (selected) {
                                         Icon(
@@ -665,6 +673,39 @@ fun SektorScreen(
                                         )
                                     }
                                 }
+                            }
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp), color = glass.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                                    .clickable(enabled = !isBusy) {
+                                        showThemeMenu = false
+                                        showLanguageDialog = true
+                                    }
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                LanguageGlobeIcon(
+                                    tint = if (isBusy) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.menu_language),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isBusy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = appLanguage.shortCode,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isBusy) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.primary,
+                                    maxLines = 1
+                                )
                             }
                         }
                     }
@@ -1471,6 +1512,125 @@ FileManagerTab(
                 openSupportEmail(context)
             }
         )
+    }
+
+    if (showLanguageDialog) {
+        SektorAnimatedDialog(
+            onDismissRequest = { showLanguageDialog = false }
+        ) { dismiss ->
+            GlassCard(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp),
+                elevated = true,
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LanguageGlobeIcon(
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.language_dialog_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                HorizontalDivider(color = glass.divider)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val selected = lang == appLanguage
+                        val label = if (lang == AppLanguage.SYSTEM) {
+                            stringResource(R.string.language_follow_system)
+                        } else {
+                            lang.nativeName
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .then(
+                                    if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                                    else Modifier
+                                )
+                                .clickable {
+                                    showLanguageDialog = false
+                                    onAppLanguageChange(lang)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = lang.shortCode,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = glass.divider)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = dismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_close),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
     }
 
     // Modal Loading Dialog while probing/ejecting USB

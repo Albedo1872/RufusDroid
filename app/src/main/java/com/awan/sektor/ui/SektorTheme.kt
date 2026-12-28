@@ -152,6 +152,11 @@ private val LightColorScheme = lightColorScheme(
     onSurface = Color(0xFF0F172A),
     surfaceVariant = Color(0xFFE2EBF5),
     onSurfaceVariant = Color(0xFF475569),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F7FC),
+    surfaceContainer = Color(0xFFEDF3FA),
+    surfaceContainerHigh = Color(0xFFE6EEF8),
+    surfaceContainerHighest = Color(0xFFDEE8F4),
     outline = Color(0xFF94A3B8),
     outlineVariant = Color(0xFFCBD5E1),
     error = Color(0xFFCC2B3E),
@@ -179,6 +184,11 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = Color(0xFFE6EDF6),
     surfaceVariant = Color(0xFF162235),
     onSurfaceVariant = Color(0xFFA9B8CE),
+    surfaceContainerLowest = Color(0xFF070C15),
+    surfaceContainerLow = Color(0xFF0E1726),
+    surfaceContainer = Color(0xFF131E30),
+    surfaceContainerHigh = Color(0xFF19263C),
+    surfaceContainerHighest = Color(0xFF203049),
     outline = Color(0xFF526580),
     outlineVariant = Color(0xFF283850),
     error = Color(0xFFFF6B7A),
@@ -803,6 +813,34 @@ fun HelpCircleIcon(
     }
 }
 
+
+@Composable
+fun LanguageGlobeIcon(
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension * 0.42f
+        val sw = (size.minDimension * 0.095f).coerceAtLeast(1.4f)
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round)
+        drawCircle(color = tint, radius = r, center = Offset(cx, cy), style = stroke)
+        drawOval(
+            color = tint,
+            topLeft = Offset(cx - r * 0.46f, cy - r),
+            size = Size(r * 0.92f, r * 2f),
+            style = stroke
+        )
+        drawLine(
+            color = tint,
+            start = Offset(cx - r * 0.94f, cy),
+            end = Offset(cx + r * 0.94f, cy),
+            strokeWidth = sw,
+            cap = StrokeCap.Round
+        )
+    }
+}
 
 enum class SektorTaskThumbnail(val label: String) {
     ISO_DD("Pasang ISO"),

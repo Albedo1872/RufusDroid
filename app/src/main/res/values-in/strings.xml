@@ -264,7 +264,7 @@
     <string name="token_offline_title">Tidak ada koneksi internet.</string>
     <string name="token_offline_hint">Hubungkan Wi-Fi atau data seluler lalu coba lagi.</string>
     <string name="token_pack5_title">Paket 5 Token</string>
-    <string name="token_save_30">Hemat 30%</string>
+    <string name="token_save_30" formatted="false">Hemat 30%</string>
     <string name="token_pack5_subtitle">Sekali beli · tidak kedaluwarsa</string>
     <string name="token_pack5_added">5 token berhasil ditambahkan.</string>
     <string name="token_purchase_pending">Pembayaran sedang diproses Google Play.</string>
@@ -312,4 +312,7 @@
     <string name="confirm_ventoy_clean_title">Bersihkan Ventoy?</string>
     <string name="confirm_ventoy_clean_body">Bootloader Ventoy, header VTOYEFI, dan seluruh tabel partisi akan dihapus (SEMUA DATA hilang).\n\nTarget: %1$s (%2$s)\nKapasitas: %3$s\n\nSetelah dibersihkan, format drive di tab Format agar terbaca kembali oleh OS.</string>
     <string name="confirm_ventoy_clean_btn">Ya, Bersihkan</string>
+    <string name="menu_language">Bahasa</string>
+    <string name="language_dialog_title">Bahasa</string>
+    <string name="language_follow_system">Ikuti perangkat</string>
 </resources>

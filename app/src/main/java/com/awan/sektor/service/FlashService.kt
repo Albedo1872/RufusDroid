@@ -1,5 +1,6 @@
 package com.awan.sektor.service
 
+import com.awan.sektor.LocaleHelper
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -398,6 +399,10 @@ class FlashService : Service() {
     private var activeJob: Job? = null
     private lateinit var notificationManager: NotificationManager
     private lateinit var driveManager: UsbDriveManager
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
 
     override fun onCreate() {
         super.onCreate()
