@@ -83,31 +83,8 @@ data class VentoyConfigHubUiState(
     val error: String? = null
 )
 
-private val HUB_TIMEOUT_OPTIONS = listOf(
-    0 to "Mati",
-    5 to "5 detik",
-    10 to "10 detik",
-    15 to "15 detik",
-    30 to "30 detik"
-)
 
-private val HUB_SEARCH_LEVEL_OPTIONS = listOf(
-    "max" to "Tak terbatas (Default)",
-    "0" to "0 (Hanya root /)",
-    "1" to "1 subfolder",
-    "2" to "2 subfolder",
-    "3" to "3 subfolder",
-    "4" to "4 subfolder"
-)
 
-private val HUB_KBD_OPTIONS = listOf(
-    "" to "Bawaan (US)",
-    "QWERTY" to "QWERTY",
-    "AZERTY" to "AZERTY",
-    "QWERTZ" to "QWERTZ",
-    "DVORAK" to "DVORAK",
-    "COLEMAK" to "COLEMAK"
-)
 
 private val HUB_GFXMODE_OPTIONS = listOf(
     "1920x1080",
@@ -121,10 +98,6 @@ private val HUB_GFXMODE_OPTIONS = listOf(
     "800x600"
 )
 
-private val HUB_DISPLAY_MODE_OPTIONS = listOf(
-    "GUI" to "GUI (Default)",
-    "CLI" to "CLI (Teks)"
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")

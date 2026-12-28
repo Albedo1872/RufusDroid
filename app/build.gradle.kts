@@ -17,8 +17,8 @@ android {
         applicationId = "com.awan.sektor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "0.9.20-release"
+        versionCode = 31
+        versionName = "0.9.21-release"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("en", "in", "id", "ms", "es", "pt-rBR", "ru", "zh-rCN", "hi", "vi", "tr")
