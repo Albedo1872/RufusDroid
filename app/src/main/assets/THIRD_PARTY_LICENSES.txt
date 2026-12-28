@@ -3,7 +3,7 @@ SEKTOR - OPEN SOURCE & THIRD-PARTY LICENSES
 
 Sektor (com.awan.sektor)
 License: GNU General Public License v3.0 (GPLv3)
-Source code: https://github.com/Albedo1872/RufusDroid
+Source code: https://github.com/Albedo1872/Sektor
 Support: support.sektor.app@gmail.com
 
 This program is free software: you can redistribute it and/or modify

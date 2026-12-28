@@ -317,7 +317,7 @@
     <string name="menu_language">Language</string>
     <string name="language_dialog_title">Language</string>
     <string name="language_follow_system">Follow device</string>
-    <string name="source_repo_url" translatable="false">https://github.com/Albedo1872/RufusDroid</string>
+    <string name="source_repo_url" translatable="false">https://github.com/Albedo1872/Sektor</string>
     <string name="about_licenses_source">Licenses &amp; Source Code</string>
     <string name="license_dialog_title">Licenses &amp; Source Code</string>
     <string name="license_open_source_btn">Source Code</string>
