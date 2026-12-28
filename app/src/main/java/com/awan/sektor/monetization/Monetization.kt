@@ -464,6 +464,32 @@ object MonetizationManager {
         return result
     }
 
+    fun onActivityCreated(activity: Activity) {
+        if (isEnabled) {
+            provider.onActivityCreated(activity)
+        }
+    }
+
+    fun onActivityResumed(activity: Activity) {
+        if (isEnabled) {
+            provider.onActivityResumed(activity)
+        }
+    }
+
+    fun showPrivacyOptionsForm(activity: Activity, onDismissed: () -> Unit = {}) {
+        if (isEnabled) {
+            provider.showPrivacyOptionsForm(activity, onDismissed)
+        } else {
+            onDismissed()
+        }
+    }
+
+    fun refreshProductPrices() {
+        if (isEnabled) {
+            provider.refreshProductPrices()
+        }
+    }
+
     fun onOperationCompleted(activity: Activity?) {
         if (isEnabled) {
             provider.onOperationCompleted(activity)
